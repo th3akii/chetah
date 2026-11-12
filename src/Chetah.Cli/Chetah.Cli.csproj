@@ -10,6 +10,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>chetah</ToolCommandName>
     <PackageId>Chetah.Cli</PackageId>
+    <!-- Pre-1.0: the command surface, chetah.json format and JSON envelope may still change. -->
+    <Version>0.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,6 +1,7 @@
 # The `chetah` CLI and TUI
 
-> **Status:** Delivered 2026-11-12 in `src/Chetah.Cli` (`chetah`). Decision record:
+> **Status:** Delivered 2026-11-12 in `src/Chetah.Cli` (`chetah`), version **0.1.0**: pre-1.0, so
+> commands, `chetah.json` and the JSON envelope may still change. Decision record:
 > [`decisions.md`](../project/decisions.md) D014. The migration behaviour behind
 > `diff`/`apply`/`repair` is described in [`schema-tooling.md`](schema-tooling.md);
 > this page covers the command line, configuration, output and exit codes.
@@ -22,7 +23,7 @@ dotnet run --project src/Chetah.Cli -- <command> [options]
 
 # or as a .NET tool
 dotnet pack src/Chetah.Cli -o ./nupkg
-dotnet tool install --global --add-source ./nupkg Chetah.Cli
+dotnet tool install --global --add-source ./nupkg Chetah.Cli --version 0.1.0
 chetah --help
 ```
 
