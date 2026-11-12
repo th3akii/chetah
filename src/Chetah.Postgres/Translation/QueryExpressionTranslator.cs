@@ -343,7 +343,7 @@ internal sealed class QueryExpressionTranslator(IReadOnlyDictionary<ParameterExp
         }
         if (!TryValue(expression, out var raw)) throw Unsupported(expression);
         if (raw is null) throw new ArgumentNullException("collection");
-        RequireDefaultComparer(raw, expression);
+        RequireSqlEqualityComparer(raw, expression);
         var type = raw.GetType();
         if (raw is not IEnumerable enumerable || raw is string || !type.IsArray
             && !type.GetInterfaces().Any(candidate => candidate.IsGenericType
@@ -356,10 +356,10 @@ internal sealed class QueryExpressionTranslator(IReadOnlyDictionary<ParameterExp
     /// A membership collection resolves to parameterized <c>IN</c>, which compares with SQL
     /// equality and cannot reproduce a comparer. A comparer-carrying collection
     /// (<c>HashSet&lt;T&gt;</c>, <c>SortedSet&lt;T&gt;</c>, the immutable sets…) is therefore
-    /// refused unless its comparer is the default one for its element type, matching the
+    /// refused unless its comparer decides membership exactly like SQL equality, matching the
     /// refusal of <c>Enumerable.Contains(…, comparer)</c>.
     /// </summary>
-    private static void RequireDefaultComparer(object collection, Expression expression)
+    private static void RequireSqlEqualityComparer(object collection, Expression expression)
     {
         foreach (var property in collection.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
@@ -367,15 +367,30 @@ internal sealed class QueryExpressionTranslator(IReadOnlyDictionary<ParameterExp
             var definition = property.PropertyType.GetGenericTypeDefinition();
             if (definition != typeof(IEqualityComparer<>) && definition != typeof(IComparer<>)) continue;
             var element = property.PropertyType.GetGenericArguments()[0];
-            var defaultComparer = (definition == typeof(IEqualityComparer<>)
-                    ? typeof(EqualityComparer<>).MakeGenericType(element)
-                    : typeof(Comparer<>).MakeGenericType(element))
-                .GetProperty(nameof(Comparer<int>.Default), BindingFlags.Public | BindingFlags.Static)!
-                .GetValue(null);
-            if (!ReferenceEquals(property.GetValue(collection), defaultComparer))
+            if (!ComparesLikeSqlEquality(property.GetValue(collection), definition, element))
                 throw new NotSupportedException(
-                    $"Unsupported query expression: {expression} (the collection's {property.Name} is not the default comparer for {element.Name}; IN compares with SQL equality and cannot reproduce it).");
+                    $"Unsupported query expression: {expression} (the collection's {property.Name} is a comparer that does not compare {element.Name} values like SQL equality; IN cannot reproduce it).");
         }
+    }
+
+    /// <summary>
+    /// The default comparer for the element type, except for strings: SQL <c>=</c> on text is
+    /// ordinal (deterministic collations compare bytes), so <see cref="StringComparer.Ordinal"/>
+    /// qualifies and the culture-aware default ordering, which treats some distinct strings as
+    /// equal, does not.
+    /// </summary>
+    private static bool ComparesLikeSqlEquality(object? comparer, Type definition, Type element)
+    {
+        if (element == typeof(string))
+            return ReferenceEquals(comparer, StringComparer.Ordinal)
+                || (definition == typeof(IEqualityComparer<>) && ReferenceEquals(comparer, EqualityComparer<string>.Default));
+
+        var defaultComparer = (definition == typeof(IEqualityComparer<>)
+                ? typeof(EqualityComparer<>).MakeGenericType(element)
+                : typeof(Comparer<>).MakeGenericType(element))
+            .GetProperty(nameof(Comparer<int>.Default), BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+        return ReferenceEquals(comparer, defaultComparer);
     }
 
     internal static bool TryValue(Expression expression, out object? value)

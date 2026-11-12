@@ -173,6 +173,27 @@ public class TypedDeleteQueryTests
     }
 
     [Fact]
+    public void MembershipAcceptsAnOrdinalStringComparerBecauseItIsSqlEquality()
+    {
+        // Ordinal comparison is character-by-character equality, exactly what SQL `=` does on
+        // text under a deterministic collation, for hashed and ordered sets alike.
+        var hashed = new HashSet<string>(StringComparer.Ordinal) { "ada", "Ada" };
+        var compiled = Db.Delete<Student>().Where(student => hashed.Contains(student.Nickname!)).Compile();
+        Assert.Contains("IN (", compiled.Sql);
+        Assert.Equal(2, compiled.Parameters.Count);
+
+        var sorted = new SortedSet<string>(StringComparer.Ordinal) { "ada" };
+        Assert.Contains("IN (", Db.Delete<Student>().Where(student => sorted.Contains(student.Nickname!)).Compile().Sql);
+
+        // The default string ordering is culture-aware: it calls "a\u00ADb" and "ab" equal (the soft
+        // hyphen is ignorable), so a default SortedSet<string> answers membership differently from IN.
+        Assert.Equal(0, Comparer<string>.Default.Compare("a\u00ADb", "ab"));
+        var cultural = new SortedSet<string> { "ab" };
+        Assert.Throws<NotSupportedException>(() => Db.Delete<Student>()
+            .Where(student => cultural.Contains(student.Nickname!)).Compile());
+    }
+
+    [Fact]
     public void CapturedPredicateValuesAreSnapshottedAtTheFluentCall()
     {
         var age = 20;

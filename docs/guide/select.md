@@ -69,10 +69,13 @@ Accepted in `Where`:
   parameterized `IN` — `new int?[] { 18, null }.Contains(u.Age)` handles the
   null member explicitly. `IN` compares with SQL equality, so a collection that
   carries a comparer (`HashSet<T>`, `SortedSet<T>`, the immutable sets) is
-  accepted only with the default comparer for its element type: a
-  `new HashSet<string>(StringComparer.OrdinalIgnoreCase)` throws
-  `NotSupportedException` instead of silently matching case-sensitively, exactly
-  as `Enumerable.Contains(…, comparer)` does;
+  accepted only when that comparer decides membership the same way: the default
+  comparer for its element type, or `StringComparer.Ordinal` for strings (text
+  `=` is ordinal). A `new HashSet<string>(StringComparer.OrdinalIgnoreCase)`
+  throws `NotSupportedException` instead of silently matching case-sensitively,
+  exactly as `Enumerable.Contains(…, comparer)` does, and so does a default
+  `SortedSet<string>`, whose culture-aware ordering treats some distinct strings
+  as equal;
 - aggregates (`Sql.Sum(...)` and friends) inside a grouped query only.
 
 Everything else throws `NotSupportedException` naming the expression — for
