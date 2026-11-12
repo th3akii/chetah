@@ -94,6 +94,9 @@ A diff/push tool in the drizzle-kit mental model, with cheap inspection added:
 
 ## Commands
 
+The same three commands are available as `chetah diff|apply|repair`, with
+`chetah.json` configuration, `--json` output and CI flags; see [`cli.md`](cli.md).
+
 ```sh
 dotnet run --project src/Chetah.Db -- diff   --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...] [--check]
 dotnet run --project src/Chetah.Db -- apply  --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...]
@@ -328,8 +331,11 @@ refused with the relation named. An index differing only by `COLLATE`,
 - **One run at a time:** a session advisory lock guards planning and execution;
   a competing run waits up to 30s and then fails with a clear message rather
   than interleaving.
+- **Non-interactive runs:** `chetah-db` refuses every gate without a terminal.
+  The `chetah` CLI can answer them from explicit flags (`--allow-destructive`,
+  `apply --retry-failed`, `repair --yes`); see [`cli.md`](cli.md).
 - **Not in scope:** down/rollback migrations, seeds/data migrations,
-  non-interactive/CI mode, check constraints, schema-JSON ergonomics
+  check constraints, schema-JSON ergonomics
   (Stage 7.6), other dialects (Stage 6).
 
 Implementation notes as built:

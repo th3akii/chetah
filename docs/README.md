@@ -2,7 +2,8 @@
 
 Chetah is a schema-first .NET ORM for PostgreSQL: one declaration file defines the
 tables, the generator produces typed models from it, and the migration tool
-(`chetah-db`) keeps the database in step with it.
+keeps the database in step with it. The `chetah` command line (and its menu when
+run without arguments) drives both; see [reference/cli.md](reference/cli.md).
 
 This folder is organised by what you are trying to do.
 
@@ -23,6 +24,7 @@ docs/
 | insert rows, use defaults, upsert, return inserted rows | [guide/insert.md](guide/insert.md) |
 | change rows, assign values or expressions, update from joined tables | [guide/update.md](guide/update.md) |
 | remove rows, delete using joined tables | [guide/delete.md](guide/delete.md) |
+| run `chetah`: commands, `chetah.json`, JSON output, exit codes, CI flags, the TUI | [reference/cli.md](reference/cli.md) |
 | understand the diff/apply workflow, ids, gates and history | [reference/schema-tooling.md](reference/schema-tooling.md) |
 | use the generated models and the query API | [reference/typed-models.md](reference/typed-models.md), [reference/basic-select.md](reference/basic-select.md) |
 | know what the project is for | [project/spec.md](project/spec.md) |
@@ -50,7 +52,7 @@ the migration tool (diff, identities, history, safety gates), the generated
 models, and the query API.
 
 **`project/`** — the why and the when: the original specification, the roadmap
-with its delivery status, and the decision log (D001…D008) with rationale and
+with its delivery status, and the decision log (D001…D014) with rationale and
 revisit triggers.
 
 **`notes/`** — working documents: the register of known limitations and bugs

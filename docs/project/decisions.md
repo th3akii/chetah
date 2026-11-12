@@ -786,3 +786,52 @@ Each is a separate feature, not an inference from this one.
   cannot use the moving rewrite; the alternative is a subquery form
   (`DELETE … WHERE "id" IN (SELECT …)`), which would be a new decision rather
   than a variation of this one.
+
+## D014 — One `chetah` CLI and TUI over shared application services
+
+**Date:** 2026-11-12 (CLI milestone)
+
+**Decision:** A new `src/Chetah.Cli` project builds the `chetah` executable (also
+packaged as a .NET tool). Running `chetah` with no arguments on an interactive
+terminal opens a small Spectre.Console menu; anything else is the scriptable CLI
+(`init`, `config list|get|set`, `diff`, `apply`, `repair`, `generate`). Both
+front ends call the same services: `ChetahProject` (configuration and path
+resolution), `MigrationService` (a thin wrapper over `MigrationRunner`) and
+`CodeGenCli.GenerateAsync` (the generator's validation, render and write, shared
+with the old generator CLI). `chetah-db` and `Chetah.CodeGen` stay as they were.
+
+**Details:**
+
+- **Parsing:** System.CommandLine, not Spectre.Console.Cli. It parses strictly,
+  prints help without ANSI, lets the invocation's output writers be injected for
+  tests, and keeps the command tree separate from presentation; Spectre is used
+  only where a person is looking (TUI, prompts, colored log).
+- **Configuration:** `chetah.json` in the current directory (`--config`
+  overrides) with `schema`, `migrations`, `connectionEnv` and
+  `generate.out|namespace|layout`. Paths are relative to the file. The connection
+  string itself is never stored, only the name of the environment variable that
+  holds it, so the file can be committed. Without a `chetah.json` the defaults
+  match `chetah-db`: migrations beside the schema file.
+- **Structured results:** `MigrationRunner` fills an optional `MigrationReport`
+  (planned statements with destructive/refused flags, applied ids, whether a diff
+  is pending) beside its unchanged text log. `--json` serialises that report and
+  the log lines in one envelope; nothing parses text.
+- **Safety without a terminal:** every gate stays in the runner. A run without
+  an interactive terminal (redirected I/O, `CI` set, `--json`, `--no-input`)
+  answers prompts from flags: `--allow-destructive` accepts destructive
+  statements, `repair --yes` confirms a replacement, `apply --retry-failed`
+  replays a migration that failed before. Without the flag the run refuses, as
+  `chetah-db` does.
+- **Exit codes:** 0 ok, 1 failed or refused, 2 usage or configuration error,
+  3 `diff --check` found pending changes, 130 canceled. `chetah-db` keeps its own
+  codes (pending check = 1) for existing pipelines.
+
+**Consequences:**
+
+- Previously "not in scope" non-interactive applies are now possible, but only
+  by naming each consent explicitly on the command line.
+- The runner's text remains the human output; colors are applied per line by
+  prefix, so a console without color support shows exactly the old text.
+- Revisit trigger: a second front end that needs events while the run is in
+  progress (not only at the end) would replace `MigrationReport` with a callback
+  sink.

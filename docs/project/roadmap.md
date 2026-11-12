@@ -134,6 +134,10 @@ removes a duplicated identifier per table and per column without inventing a
 second syntax to learn. A compact column shorthand remains parked until actual
 friction justifies it.
 
+### Stage 7.7 — CLI and TUI
+
+**Status:** Delivered 2026-11-12 — `src/Chetah.Cli` (`chetah`, also a .NET tool): `init`, `config list|get|set`, `diff`, `apply`, `repair`, `generate` over shared services, `chetah.json` project configuration (connection string by environment variable only), `--json` output, exit codes 0/1/2/3/130, explicit non-interactive consent flags, and a Spectre.Console menu when run without arguments. See [`cli.md`](../reference/cli.md) and [`decisions.md`](decisions.md) D014.
+
 ### Stage 8 — Distribution and Documentation
 
 **Status:** Candidate
