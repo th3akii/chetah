@@ -1,0 +1,11 @@
+# Check out text files with LF on every platform. Generated SQL, generated C# fixtures and
+# raw-string test expectations are compared byte for byte, so a CRLF checkout (core.autocrlf=true
+# on Windows) must not change them.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary
+*.dll binary
+*.exe binary

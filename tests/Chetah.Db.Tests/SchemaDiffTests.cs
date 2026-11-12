@@ -28,7 +28,7 @@ public class SchemaDiffTests
                 "name" text NOT NULL,
                 "age" integer
             )
-            """, operation.Statement);
+            """, operation.Statement, ignoreLineEndingDifferences: true);
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public class SchemaDiffTests
                 CONSTRAINT "t_pkey" PRIMARY KEY ("a", "b"),
                 CONSTRAINT "t_c_key" UNIQUE ("c")
             )
-            """, operation.Statement);
+            """, operation.Statement, ignoreLineEndingDifferences: true);
     }
 
     [Fact]
