@@ -271,11 +271,7 @@ internal sealed class MigrationRunner
         else
             await PersistIdentitiesAsync(schema, ids, cancellationToken);
 
-        var plan = await SchemaDiff.ComputeAsync(
-            SchemaCatalog.FromSchema(schema),
-            await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken),
-            (table, column) => HasNullsAsync(connection, _schema, table, column, cancellationToken),
-            identities);
+        var plan = await ComputePlanAsync(connection, SchemaCatalog.FromSchema(schema), identities, cancellationToken);
 
         _report.Record(plan);
         _report.ChangesPending = !plan.IsEmpty;
@@ -518,10 +514,10 @@ internal sealed class MigrationRunner
         var blocked = plan.Blocked;
         if (blocked.Count > 0)
         {
-            _output.WriteLine("Refusing to apply: these statements would remove or conflict with objects the schema file does not express.");
+            _output.WriteLine("Refusing to apply: these statements cannot run as planned.");
             foreach (var operation in blocked)
                 _output.WriteLine($"  - {operation.Statement};  {Refusal(operation)}");
-            _output.WriteLine("No migration was written. Remove or rename those objects yourself before this schema change.");
+            _output.WriteLine("No migration was written. Resolve each refusal above before this schema change.");
             return 1;
         }
 
@@ -653,7 +649,8 @@ internal sealed class MigrationRunner
             desired,
             await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken),
             (table, column) => HasNullsAsync(connection, _schema, table, column, cancellationToken),
-            identities);
+            identities,
+            table => HasRowsAsync(connection, _schema, table, cancellationToken));
 
     /// <summary>Prints what differs between the previous migration's snapshot and the live catalog.
     /// A failed migration's transaction rolled back, so the database must still look exactly like the
@@ -725,10 +722,10 @@ internal sealed class MigrationRunner
         _report.Record(plan);
         if (plan.Blocked.Count > 0)
         {
-            _output.WriteLine($"Refusing to repair {entry.Id}: these statements would remove or conflict with objects the schema file does not express.");
+            _output.WriteLine($"Refusing to repair {entry.Id}: these statements cannot run as planned.");
             foreach (var operation in plan.Blocked)
                 _output.WriteLine($"  - {operation.Statement};  {Refusal(operation)}");
-            _output.WriteLine("No migration file was modified. Remove or rename those objects yourself before repairing.");
+            _output.WriteLine("No migration file was modified. Resolve each refusal above before repairing.");
             return null;
         }
 
@@ -1201,6 +1198,18 @@ internal sealed class MigrationRunner
     {
         await using var command = new NpgsqlCommand(
             $"SELECT EXISTS (SELECT 1 FROM {PostgresCatalog.Qualified(schema, table)} WHERE {SchemaDiff.Quote(column)} IS NULL)",
+            connection);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    private static async Task<bool> HasRowsAsync(
+        NpgsqlConnection connection,
+        string schema,
+        string table,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            $"SELECT EXISTS (SELECT 1 FROM {PostgresCatalog.Qualified(schema, table)})",
             connection);
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }

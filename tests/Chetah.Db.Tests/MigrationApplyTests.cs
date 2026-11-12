@@ -445,6 +445,30 @@ public class MigrationApplyTests
     }
 
     [PostgresFact]
+    public async Task AddingNotNullColumnWithoutDefault_IsRefusedOnAPopulatedTableOnly()
+    {
+        const string withFlag = """
+            { "tables": { "users": { "columns": {
+              "id": { "type": "integer", "nullable": false },
+              "name": { "type": "text", "nullable": false },
+              "flag": { "type": "boolean", "nullable": false } } } } }
+            """;
+        await using var fixture = await Fixture.CreateAsync();
+        Assert.Equal(0, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(UsersSchema)));
+        await fixture.ExecuteAsync("INSERT INTO users (id, name) VALUES (1, 'Ada')");
+
+        var output = new StringWriter();
+        Assert.Equal(1, await fixture.Runner(output).ApplyAsync(fixture.Parse(withFlag)));
+        Assert.Contains("already has rows", output.ToString(), StringComparison.Ordinal);
+        Assert.Single(new MigrationStore(fixture.MigrationsDirectory).ReadJournal().Entries);
+
+        await fixture.ExecuteAsync("DELETE FROM users");
+        Assert.Equal(0, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(withFlag)));
+        Assert.Equal(1, await fixture.CountAsync(
+            "SELECT count(*) FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'flag' AND is_nullable = 'NO'"));
+    }
+
+    [PostgresFact]
     public async Task FailedMigration_RepairCancelLeavesEverythingUntouched()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -479,11 +503,11 @@ public class MigrationApplyTests
         Assert.Equal(0, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(before)));
         await fixture.ExecuteAsync("INSERT INTO probe (id) VALUES (1)");
 
-        // NOT NULL without a default on a populated table fails inside the transaction.
+        // A default the planner accepts but PostgreSQL rejects fails inside the transaction.
         const string broken = """
             { "tables": { "probe": { "columns": {
               "id": { "type": "integer", "nullable": false },
-              "flag": { "type": "integer", "nullable": false } } } } }
+              "flag": { "type": "integer", "nullable": false, "default": { "sql": "1 / 0" } } } } } }
             """;
         Assert.Equal(1, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(broken)));
 
@@ -518,12 +542,12 @@ public class MigrationApplyTests
         Assert.Equal(0, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(before)));
         await fixture.ExecuteAsync("INSERT INTO probe (id, name) VALUES (1, 'kept')");
 
-        // NOT NULL without a default on a populated table fails inside the transaction.
+        // A default the planner accepts but PostgreSQL rejects fails inside the transaction.
         const string broken = """
             { "tables": { "probe": { "columns": {
               "id": { "type": "integer", "nullable": false },
               "name": { "type": "text" },
-              "flag": { "type": "integer", "nullable": false } } } } }
+              "flag": { "type": "integer", "nullable": false, "default": { "sql": "1 / 0" } } } } } }
             """;
         Assert.Equal(1, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(broken)));
 

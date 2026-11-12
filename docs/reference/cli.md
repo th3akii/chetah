@@ -96,8 +96,9 @@ only from flags, and a missing flag is a refusal:
 | A pending migration failed before | refuse, exit 1, names both flags | `apply --retry-failed` replays it unchanged; `repair --yes` replaces it |
 | Repair replacement | refuse, exit 1, nothing modified | `repair --yes` |
 
-Blocked statements (objects the schema file cannot express) and history
-conflicts are refused regardless of flags.
+Blocked statements (objects the schema file cannot express, a `NOT NULL` column
+without a default added to a table that has rows) and history conflicts are
+refused regardless of flags.
 
 ## Exit codes
 

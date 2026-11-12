@@ -344,10 +344,13 @@ Implementation notes as built:
   `uuid`, `timestamp`), and a modifier is part of the type (`varchar(100)`,
   `timestamp(3)`), so a different spelling the catalog normalizes away (e.g.
   `int4` vs `integer`) is not a change while a different modifier is.
-- Adding a `NOT NULL` column to an already-populated table without a `default`
-  fails; the transaction rolls back, the failure is recorded, and the entry can
-  be retried after the database is fixed or repaired after the schema is
-  corrected.
+- Adding a `NOT NULL` column without a `default` (or identity) is safe on an
+  empty table and refused when the table already has rows: PostgreSQL would
+  reject it with `23502`, so the plan is not written and `diff` marks the
+  statement `refused`. Declare a `default`, or add the column nullable, fill it,
+  then make it `NOT NULL`. Rows checked at planning time can still appear before
+  the apply; that statement then fails, rolls back and is recorded as a failure
+  that can be retried or repaired. A replayed pending entry is not re-checked.
 - Managed tables are those in the resolved schema; the `chetah` schema is never
   diffed. Tables in other schemas are untouched.
 - A table-level object that PostgreSQL reports without a column list blocks any

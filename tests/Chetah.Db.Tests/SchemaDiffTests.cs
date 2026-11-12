@@ -53,6 +53,36 @@ public class SchemaDiffTests
     }
 
     [Fact]
+    public async Task NotNullColumnWithoutDefault_IsRefusedOnlyOnPopulatedTable()
+    {
+        var desired = Desired("""
+            { "tables": { "books": { "columns": {
+              "id": { "type": "integer", "nullable": false },
+              "is_available": { "type": "boolean", "nullable": false },
+              "with_default": { "type": "boolean", "nullable": false, "default": true },
+              "note": { "type": "text" } } } } }
+            """);
+        var live = Live(Table("books", ("id", "int4", true)));
+        var probed = new List<string>();
+
+        var populated = await SchemaDiff.ComputeAsync(desired, live, NoNulls, hasRows: table =>
+        {
+            probed.Add(table);
+            return Task.FromResult(true);
+        });
+
+        var refused = Assert.Single(populated.Blocked);
+        Assert.Equal("ALTER TABLE \"books\" ADD COLUMN \"is_available\" boolean NOT NULL", refused.Statement);
+        Assert.Contains("already has rows", refused.Refusal);
+        Assert.False(refused.Destructive);
+        Assert.Equal(["books"], probed);
+
+        var empty = await SchemaDiff.ComputeAsync(desired, live, NoNulls, hasRows: _ => Task.FromResult(false));
+        Assert.Empty(empty.Blocked);
+        Assert.Empty(empty.Destructive);
+    }
+
+    [Fact]
     public async Task Rename_IsReportedAsAddAndDestructiveDrop()
     {
         var desired = Desired("""

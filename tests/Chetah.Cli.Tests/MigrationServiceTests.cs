@@ -150,14 +150,13 @@ public sealed class MigrationServiceTests
     {
         await using var checkout = await LiveCheckout.CreateAsync(UsersSchema);
         Assert.Equal(ExitCodes.Ok, (await MigrationService.RunAsync(checkout.Request(MigrationCommand.Apply), Refuse)).ExitCode);
-        await checkout.ScalarAsync("INSERT INTO users (id) VALUES (1) RETURNING 0");
+        await checkout.ScalarAsync("INSERT INTO users (id) VALUES (1), (1) RETURNING 0");
 
-        // A NOT NULL column without a default fails on a populated table and rolls back.
+        // A unique key over duplicate rows fails inside the transaction and rolls back.
         File.WriteAllText(checkout.SchemaPath, """
             { "tables": { "users": { "columns": {
-                "id": { "type": "integer", "nullable": false },
-                "name": { "type": "text" },
-                "email": { "type": "text", "nullable": false }
+                "id": { "type": "integer", "nullable": false, "unique": true },
+                "name": { "type": "text" }
             } } } }
             """);
         var failed = await MigrationService.RunAsync(checkout.Request(MigrationCommand.Apply), Refuse);

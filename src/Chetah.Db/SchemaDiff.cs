@@ -75,11 +75,15 @@ internal static class SchemaDiff
     /// <param name="identities">Declared objects matched to persistent ids. A rename (same id, new
     /// name) becomes <c>ALTER ... RENAME</c> and the live state is read as if it had already
     /// happened, so the renamed column is never mistaken for a drop plus an add.</param>
+    /// <param name="hasRows">Reports whether an existing table holds rows; called only for an added
+    /// <c>NOT NULL</c> column with no default or identity, which PostgreSQL cannot fill (23502).
+    /// Without a probe the table is treated as empty.</param>
     public static async Task<MigrationPlan> ComputeAsync(
         CatalogState desired,
         CatalogState live,
         Func<string, string, Task<bool>> hasNulls,
-        ResolvedIdentities? identities = null)
+        ResolvedIdentities? identities = null,
+        Func<string, Task<bool>>? hasRows = null)
     {
         var operations = new List<Operation>();
         var probeTable = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -254,11 +258,21 @@ internal static class SchemaDiff
                 var liveColumn = liveTable.Column(column.Name);
                 if (liveColumn is null)
                 {
+                    // Every existing row would hold NULL in the new column, so on a populated table
+                    // the statement can only fail. Confirming it would not help: it is refused.
+                    var unfillable = column.NotNull && !column.Identity && column.Default is null
+                        && hasRows is not null
+                        && await hasRows(probeTable.GetValueOrDefault(table.Name, table.Name));
                     operations.Add(new Operation(
                         $"ALTER TABLE {Quote(table.Name)} ADD COLUMN {ColumnDefinition(column)}",
                         $"add_{table.Name}_{column.Name}",
                         null,
-                        Target: new OperationTarget(OperationKinds.AddColumn, table.Name, column.Name)));
+                        Target: new OperationTarget(OperationKinds.AddColumn, table.Name, column.Name),
+                        Refusal: unfillable
+                            ? $"{Quote(table.Name)} already has rows, and a NOT NULL column without a default "
+                                + "cannot be added to them (23502): declare a \"default\", or add the column as "
+                                + "nullable, fill it, then make it NOT NULL"
+                            : null));
                     continue;
                 }
 
