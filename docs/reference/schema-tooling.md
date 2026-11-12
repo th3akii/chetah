@@ -298,10 +298,9 @@ refused with the relation named. An index differing only by `COLLATE`,
   declared text and the column's resulting default, so a PostgreSQL rewrite
   (`pg_catalog.now()` → `now()`, `1 + 1` → `(1 + 1)`) is not a change while
   editing the file or the database still is. See D007.
-- **Destructive gate:** DROP TABLE, DROP COLUMN, DROP INDEX, DROP CONSTRAINT,
-  non-widening type changes, and `nullable → NOT NULL` on a column that already
-  holds NULLs require an interactive `yes`. Non-interactive runs refuse instead
-  of assuming consent.
+- **Destructive gate:** DROP TABLE, DROP COLUMN, DROP INDEX, DROP CONSTRAINT and
+  non-widening type changes require an interactive `yes`. Non-interactive runs
+  refuse instead of assuming consent.
 - **Unexpressible objects block:** check/exclusion constraints, expression,
   partial, covering and non-btree indexes, partitioned tables and partitions,
   and foreign keys from another schema are read from
@@ -346,12 +345,14 @@ Implementation notes as built:
   `timestamp(3)`), so a different spelling the catalog normalizes away (e.g.
   `int4` vs `integer`) is not a change while a different modifier is.
 - Adding a `NOT NULL` column without a `default` (or identity) is safe on an
-  empty table and refused when the table already has rows: PostgreSQL would
-  reject it with `23502`, so the plan is not written and `diff` marks the
-  statement `refused`. Declare a `default`, or add the column nullable, fill it,
-  then make it `NOT NULL`. Rows checked at planning time can still appear before
-  the apply; that statement then fails, rolls back and is recorded as a failure
-  that can be retried or repaired. A replayed pending entry is not re-checked.
+  empty table and refused when the table already has rows; `nullable → NOT NULL`
+  is safe on a column without NULLs and refused when it holds any. PostgreSQL
+  would reject either with `23502` whatever is confirmed, so the plan is not
+  written and `diff` marks the statement `refused`. Declare a `default`, add the
+  column nullable and fill it, or fill/delete the NULL rows first. Rows checked
+  at planning time can still change before the apply; that statement then
+  fails, rolls back and is recorded as a failure that can be retried or
+  repaired. A replayed pending entry is not re-checked.
 - Managed tables are those in the resolved schema; the `chetah` schema is never
   diffed. Tables in other schemas are untouched.
 - A table-level object that PostgreSQL reports without a column list blocks any
@@ -395,7 +396,7 @@ skipped ones.
   over a live composite unique constraint neither duplicates the index nor drops
   the constraint.
 - **Offline diff** — fresh-create column order, add/drop column, drop table,
-  widening free / narrowing gated, `SET NOT NULL` gated only when the column
+  widening free / narrowing gated, `SET NOT NULL` refused only when the column
   holds NULLs, `DROP NOT NULL` free, no-op on a matching catalog, primary key
   and unique constraints inline in `CREATE TABLE`, foreign keys and indexes
   added for an existing table, definition matching (a hand-named equivalent is

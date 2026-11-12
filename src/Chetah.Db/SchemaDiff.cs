@@ -70,8 +70,8 @@ internal sealed record MigrationPlan(IReadOnlyList<Operation> Operations)
 /// Renames are not paired: they come out as drop + add and pass the destructive gate.</summary>
 internal static class SchemaDiff
 {
-    /// <param name="hasNulls">Reports whether an existing column already contains NULLs; drives
-    /// the nullable → NOT NULL gate. Called only for columns that need that check.</param>
+    /// <param name="hasNulls">Reports whether an existing column already contains NULLs; a
+    /// nullable → NOT NULL change over NULLs is refused. Called only for columns that need that check.</param>
     /// <param name="identities">Declared objects matched to persistent ids. A rename (same id, new
     /// name) becomes <c>ALTER ... RENAME</c> and the live state is read as if it had already
     /// happened, so the renamed column is never mistaken for a drop plus an add.</param>
@@ -260,7 +260,7 @@ internal static class SchemaDiff
                 {
                     // Every existing row would hold NULL in the new column, so on a populated table
                     // the statement can only fail. Confirming it would not help: it is refused.
-                    var unfillable = column.NotNull && !column.Identity && column.Default is null
+                    var unfillable = NeedsFill(column)
                         && hasRows is not null
                         && await hasRows(probeTable.GetValueOrDefault(table.Name, table.Name));
                     operations.Add(new Operation(
@@ -268,11 +268,7 @@ internal static class SchemaDiff
                         $"add_{table.Name}_{column.Name}",
                         null,
                         Target: new OperationTarget(OperationKinds.AddColumn, table.Name, column.Name),
-                        Refusal: unfillable
-                            ? $"{Quote(table.Name)} already has rows, and a NOT NULL column without a default "
-                                + "cannot be added to them (23502): declare a \"default\", or add the column as "
-                                + "nullable, fill it, then make it NOT NULL"
-                            : null));
+                        Refusal: unfillable ? AddNotNullRefusal(table.Name) : null));
                     continue;
                 }
 
@@ -321,14 +317,17 @@ internal static class SchemaDiff
                     }
                     else
                     {
-                        var populated = await hasNulls(
+                        // Existing NULLs make the statement fail (23502) whatever is confirmed, so it
+                        // is refused rather than gated.
+                        var holdsNulls = await hasNulls(
                             probeTable.GetValueOrDefault(table.Name, table.Name),
                             probeColumn.GetValueOrDefault((table.Name, column.Name), column.Name));
                         operations.Add(new Operation(
                             $"ALTER TABLE {Quote(table.Name)} ALTER COLUMN {Quote(column.Name)} SET NOT NULL",
                             $"notnull_{table.Name}_{column.Name}",
-                            populated ? "the column already contains NULLs" : null,
-                            Target: new OperationTarget(OperationKinds.SetNotNull, table.Name, column.Name)));
+                            null,
+                            Target: new OperationTarget(OperationKinds.SetNotNull, table.Name, column.Name),
+                            Refusal: holdsNulls ? SetNotNullRefusal(table.Name, column.Name) : null));
                     }
                 }
 
@@ -836,4 +835,16 @@ internal static class SchemaDiff
                 column.Identity ? OperationKinds.AddIdentity : OperationKinds.DropIdentity,
                 table.Name,
                 column.Name));
+
+    /// <summary>An added column PostgreSQL can only create on an empty table: every existing row
+    /// would hold NULL in it.</summary>
+    internal static bool NeedsFill(ColumnState column) => column.NotNull && !column.Identity && column.Default is null;
+
+    internal static string AddNotNullRefusal(string table) =>
+        $"{Quote(table)} already has rows, and a NOT NULL column without a default cannot be added to them "
+        + "(23502): declare a \"default\", or add the column as nullable, fill it, then make it NOT NULL";
+
+    internal static string SetNotNullRefusal(string table, string column) =>
+        $"{Quote(table)}.{Quote(column)} already contains NULLs, so it cannot be made NOT NULL (23502): "
+        + "fill or delete those rows first, or declare the column nullable";
 }

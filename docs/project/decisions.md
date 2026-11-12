@@ -212,10 +212,12 @@ the statements that hit the database are always reviewable.
   operations are re-checked against the current catalog (a drop that now has
   dependents is refused) and any destructive statement is confirmed again.
   Entries without recorded metadata require confirmation.
-- Destructive statements — DROP TABLE, DROP COLUMN, DROP INDEX, DROP CONSTRAINT,
-  non-widening type changes, and `nullable → NOT NULL` on a column that already
-  holds NULLs — require an interactive `yes`. Non-interactive runs refuse
-  instead of assuming consent.
+- Destructive statements — DROP TABLE, DROP COLUMN, DROP INDEX, DROP CONSTRAINT and
+  non-widening type changes — require an interactive `yes`. Non-interactive runs
+  refuse instead of assuming consent. A statement PostgreSQL is certain to reject
+  (`nullable → NOT NULL` over NULLs, a `NOT NULL` column without a default added
+  to a table with rows; 2026-11-12) is refused outright: no confirmation can
+  make it succeed.
 - Renames are paired through object identity (D006): keeping an object's `"$id"`
   while renaming its key produces `ALTER TABLE … RENAME`, and a genuine
   replacement has to be declared with `--drop-add` before it becomes drop + add

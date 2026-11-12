@@ -92,13 +92,13 @@ only from flags, and a missing flag is a refusal:
 
 | Situation | Without the flag | Flag |
 |---|---|---|
-| Plan contains destructive statements (drops, narrowing, `SET NOT NULL` over NULLs, recorded destructive replay) | refuse, exit 1, nothing written | `--allow-destructive` |
+| Plan contains destructive statements (drops, narrowing, recorded destructive replay) | refuse, exit 1, nothing written | `--allow-destructive` |
 | A pending migration failed before | refuse, exit 1, names both flags | `apply --retry-failed` replays it unchanged; `repair --yes` replaces it |
 | Repair replacement | refuse, exit 1, nothing modified | `repair --yes` |
 
 Blocked statements (objects the schema file cannot express, a `NOT NULL` column
-without a default added to a table that has rows) and history conflicts are
-refused regardless of flags.
+without a default added to a table that has rows, `SET NOT NULL` on a column
+holding NULLs) and history conflicts are refused regardless of flags.
 
 ## Exit codes
 

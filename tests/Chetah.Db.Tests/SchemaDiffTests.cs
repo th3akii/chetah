@@ -138,16 +138,20 @@ public class SchemaDiffTests
     }
 
     [Fact]
-    public async Task SetNotNull_IsGatedOnlyWhenTheColumnAlreadyHoldsNulls()
+    public async Task SetNotNull_IsRefusedOnlyWhenTheColumnAlreadyHoldsNulls()
     {
         var desired = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "text", "nullable": false } } } } }""");
         var live = Live(Table("t", ("c", "text", false)));
 
-        Assert.False(Assert.Single((await SchemaDiff.ComputeAsync(desired, live, NoNulls)).Operations).Destructive);
+        var clean = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        Assert.False(Assert.Single(clean.Operations).Destructive);
+        Assert.Empty(clean.Blocked);
 
-        var destroyed = Assert.Single((await SchemaDiff.ComputeAsync(desired, live, AllNulls)).Operations);
-        Assert.Equal("ALTER TABLE \"t\" ALTER COLUMN \"c\" SET NOT NULL", destroyed.Statement);
-        Assert.True(destroyed.Destructive);
+        // Confirming cannot help: PostgreSQL rejects the statement with 23502 while NULLs remain.
+        var refused = Assert.Single((await SchemaDiff.ComputeAsync(desired, live, AllNulls)).Blocked);
+        Assert.Equal("ALTER TABLE \"t\" ALTER COLUMN \"c\" SET NOT NULL", refused.Statement);
+        Assert.Contains("already contains NULLs", refused.Refusal);
+        Assert.False(refused.Destructive);
     }
 
     [Fact]
