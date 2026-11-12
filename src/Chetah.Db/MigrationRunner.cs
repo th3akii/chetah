@@ -13,6 +13,38 @@ internal enum PendingMigrationAction
     Cancel,
 }
 
+/// <summary>One statement of a plan as a front end presents it. <see cref="Refusal"/> is set when
+/// the statement blocks the plan.</summary>
+internal sealed record PlannedStatement(string Sql, bool Destructive, string? Reason, string? Refusal);
+
+/// <summary>What a run decided, in structured form, beside the text it writes. Front ends that
+/// cannot show text (JSON output, the TUI's preview table) read this instead of parsing messages.</summary>
+internal sealed class MigrationReport
+{
+    /// <summary>The plan the run computed last: the diff, the new migration, or the repair replacement.</summary>
+    public List<PlannedStatement> Statements { get; } = [];
+
+    /// <summary>Migration ids this run committed, in order.</summary>
+    public List<string> Applied { get; } = [];
+
+    /// <summary>The database differs from the schema: a diff found statements to run.</summary>
+    public bool ChangesPending { get; set; }
+
+    internal void Record(MigrationPlan plan)
+    {
+        Statements.Clear();
+        foreach (var operation in plan.Operations)
+            Statements.Add(new PlannedStatement(
+                operation.Statement,
+                operation.Destructive,
+                operation.Reason,
+                operation.Blocked ? Refusal(operation) : null));
+    }
+
+    internal static string Refusal(Operation operation) =>
+        operation.Refusal ?? $"would remove {string.Join(", ", operation.Dependents!)}";
+}
+
 /// <summary>Runs the three commands: <c>diff</c> prints the catalog comparison, <c>apply</c> records
 /// and executes it in one transaction, and <c>repair</c> replaces a migration that failed.</summary>
 internal sealed class MigrationRunner
@@ -72,6 +104,7 @@ internal sealed class MigrationRunner
     private readonly Func<JournalEntry, MigrationFailure, PendingMigrationAction?>? _recover;
     private readonly Func<JournalEntry, bool>? _confirmRepair;
     private readonly bool _check;
+    private readonly MigrationReport _report;
     private string _schema = "";
 
     /// <param name="schemaPath">The schema file itself: the tool writes missing <c>"$id"</c> members
@@ -86,6 +119,7 @@ internal sealed class MigrationRunner
     /// null result, means no confirmation is available: apply refuses instead of waiting for input.</param>
     /// <param name="confirmRepair">Explicit confirmation after the replacement SQL has been printed.
     /// Null means repair is unavailable.</param>
+    /// <param name="report">Receives the structured outcome of the run; optional.</param>
     public MigrationRunner(
         string connectionString,
         string schemaPath,
@@ -95,7 +129,8 @@ internal sealed class MigrationRunner
         IReadOnlySet<string>? dropAdd = null,
         bool check = false,
         Func<JournalEntry, MigrationFailure, PendingMigrationAction?>? recover = null,
-        Func<JournalEntry, bool>? confirmRepair = null)
+        Func<JournalEntry, bool>? confirmRepair = null,
+        MigrationReport? report = null)
     {
         _connectionString = connectionString;
         _schemaPath = schemaPath;
@@ -106,6 +141,7 @@ internal sealed class MigrationRunner
         _check = check;
         _recover = recover;
         _confirmRepair = confirmRepair;
+        _report = report ?? new MigrationReport();
     }
 
     /// <summary>Runs a command, holding the migration lock unless the run is read-only. Acquisition
@@ -197,8 +233,7 @@ internal sealed class MigrationRunner
 
     /// <summary>Why a statement is refused: the objects it would remove, or the conflict the plan
     /// reported itself.</summary>
-    private static string Refusal(Operation operation) =>
-        operation.Refusal ?? $"would remove {string.Join(", ", operation.Dependents!)}";
+    private static string Refusal(Operation operation) => MigrationReport.Refusal(operation);
 
     private async Task<int> DiffCoreAsync(
         NpgsqlConnection connection,
@@ -241,6 +276,9 @@ internal sealed class MigrationRunner
             await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken),
             (table, column) => HasNullsAsync(connection, _schema, table, column, cancellationToken),
             identities);
+
+        _report.Record(plan);
+        _report.ChangesPending = !plan.IsEmpty;
 
         if (plan.IsEmpty)
         {
@@ -399,6 +437,7 @@ internal sealed class MigrationRunner
                     return 1;
 
                 applied[repaired.Id] = repaired.Hash;
+                _report.Applied.Add(repaired.Id);
                 continue;
             }
 
@@ -422,6 +461,7 @@ internal sealed class MigrationRunner
 
             _store.ClearFailure(entry.Id);
             _output.WriteLine($"Applied {entry.Id}.");
+            _report.Applied.Add(entry.Id);
             applied[entry.Id] = entry.Hash;
         }
 
@@ -448,6 +488,7 @@ internal sealed class MigrationRunner
         }
 
         var plan = await ComputePlanAsync(connection, desired, identities, cancellationToken);
+        _report.Record(plan);
 
         if (plan.IsEmpty)
         {
@@ -507,6 +548,7 @@ internal sealed class MigrationRunner
         }
 
         _output.WriteLine($"Applied {migration.Id}: {plan.Operations.Count} statement(s) written to {_store.SqlPath(migration.Id)}.");
+        _report.Applied.Add(migration.Id);
         return 0;
     }
 
@@ -587,16 +629,19 @@ internal sealed class MigrationRunner
         await PersistIdentitiesAsync(schema, ids, cancellationToken);
 
         var plan = await ComputePlanAsync(connection, desired, identities, cancellationToken);
-        return await RepairPendingAsync(
+        var repaired = await RepairPendingAsync(
             connection,
             entry,
             plan,
             desired,
             ids,
             registry,
-            cancellationToken) is null
-            ? 1
-            : 0;
+            cancellationToken);
+        if (repaired is null)
+            return 1;
+
+        _report.Applied.Add(repaired.Id);
+        return 0;
     }
 
     private async Task<MigrationPlan> ComputePlanAsync(
@@ -677,6 +722,7 @@ internal sealed class MigrationRunner
         IdentityRegistry registry,
         CancellationToken cancellationToken)
     {
+        _report.Record(plan);
         if (plan.Blocked.Count > 0)
         {
             _output.WriteLine($"Refusing to repair {entry.Id}: these statements would remove or conflict with objects the schema file does not express.");

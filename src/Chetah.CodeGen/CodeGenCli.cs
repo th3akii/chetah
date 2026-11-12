@@ -1,5 +1,12 @@
 namespace Chetah.CodeGen;
 
+/// <summary>Result of <see cref="CodeGenCli.GenerateAsync"/>: <see cref="Result"/> on success,
+/// otherwise <see cref="Error"/> with exit code 1 or 2.</summary>
+public sealed record GenerateOutcome(int ExitCode, string? Error, GeneratedOutputResult? Result)
+{
+    internal static GenerateOutcome Failed(int exitCode, string error) => new(exitCode, error, null);
+}
+
 /// <summary>CLI parsing, validation and execution for the code generator.</summary>
 public static class CodeGenCli
 {
@@ -65,68 +72,11 @@ public static class CodeGenCli
             return 2;
         }
 
-        if (!IsValidNamespace(@namespace, out var namespaceError))
+        var outcome = await GenerateAsync(schemaPath, outputDirectory, @namespace, layout);
+        if (outcome.Result is not { } result)
         {
-            error.WriteLine($"Invalid namespace '{@namespace}': {namespaceError}");
-            return 2;
-        }
-
-        if (Directory.Exists(schemaPath))
-        {
-            error.WriteLine($"Schema path '{schemaPath}' is a directory, not a file.");
-            return 2;
-        }
-
-        if (!File.Exists(schemaPath))
-        {
-            error.WriteLine($"Schema file not found: {schemaPath}");
-            return 2;
-        }
-
-        if (File.Exists(outputDirectory))
-        {
-            error.WriteLine($"Output path '{outputDirectory}' is a file, not a directory.");
-            return 2;
-        }
-
-        string schemaJson;
-        try
-        {
-            schemaJson = await File.ReadAllTextAsync(schemaPath);
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            error.WriteLine($"Could not read schema '{schemaPath}': {failure.Message}");
-            return 1;
-        }
-
-        var parsed = SchemaParser.Parse(schemaJson);
-        if (parsed.Error is not null)
-        {
-            error.WriteLine($"Error in {schemaPath}: {parsed.Error}");
-            return 1;
-        }
-
-        IReadOnlyList<GeneratedFile> files;
-        try
-        {
-            files = GeneratedSource.RenderFiles(parsed.Schema!, @namespace, layout);
-        }
-        catch (InvalidOperationException failure)
-        {
-            error.WriteLine($"Error in {schemaPath}: {failure.Message}");
-            return 1;
-        }
-
-        GeneratedOutputResult result;
-        try
-        {
-            result = await GeneratedOutput.WriteAsync(outputDirectory, @namespace, layout, files);
-        }
-        catch (Exception failure) when (failure is InvalidOperationException or IOException or UnauthorizedAccessException)
-        {
-            error.WriteLine($"Error: {failure.Message}");
-            return 1;
+            error.WriteLine(outcome.Error);
+            return outcome.ExitCode;
         }
 
         output.WriteLine(
@@ -146,6 +96,62 @@ public static class CodeGenCli
             error.WriteLine($"Preserved '{path}': it is no longer generated but is not marked as generated.");
 
         return 0;
+    }
+
+    /// <summary>Validates the inputs, renders the schema and writes the files. Shared by this CLI and
+    /// the <c>chetah</c> tool, so both refuse the same inputs with the same messages. Exit code 2 is a
+    /// usage error (nothing was read), 1 a failure while reading, rendering or writing.</summary>
+    public static async Task<GenerateOutcome> GenerateAsync(
+        string schemaPath,
+        string outputDirectory,
+        string @namespace,
+        GeneratedLayout layout,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsValidNamespace(@namespace, out var namespaceError))
+            return GenerateOutcome.Failed(2, $"Invalid namespace '{@namespace}': {namespaceError}");
+
+        if (Directory.Exists(schemaPath))
+            return GenerateOutcome.Failed(2, $"Schema path '{schemaPath}' is a directory, not a file.");
+
+        if (!File.Exists(schemaPath))
+            return GenerateOutcome.Failed(2, $"Schema file not found: {schemaPath}");
+
+        if (File.Exists(outputDirectory))
+            return GenerateOutcome.Failed(2, $"Output path '{outputDirectory}' is a file, not a directory.");
+
+        string schemaJson;
+        try
+        {
+            schemaJson = await File.ReadAllTextAsync(schemaPath, cancellationToken);
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            return GenerateOutcome.Failed(1, $"Could not read schema '{schemaPath}': {failure.Message}");
+        }
+
+        var parsed = SchemaParser.Parse(schemaJson);
+        if (parsed.Error is not null)
+            return GenerateOutcome.Failed(1, $"Error in {schemaPath}: {parsed.Error}");
+
+        IReadOnlyList<GeneratedFile> files;
+        try
+        {
+            files = GeneratedSource.RenderFiles(parsed.Schema!, @namespace, layout);
+        }
+        catch (InvalidOperationException failure)
+        {
+            return GenerateOutcome.Failed(1, $"Error in {schemaPath}: {failure.Message}");
+        }
+
+        try
+        {
+            return new GenerateOutcome(0, null, await GeneratedOutput.WriteAsync(outputDirectory, @namespace, layout, files));
+        }
+        catch (Exception failure) when (failure is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return GenerateOutcome.Failed(1, $"Error: {failure.Message}");
+        }
     }
 
     private static bool TryReadValue(
@@ -172,7 +178,7 @@ public static class CodeGenCli
         return true;
     }
 
-    private static bool TryParseLayout(string value, out GeneratedLayout layout)
+    public static bool TryParseLayout(string value, out GeneratedLayout layout)
     {
         switch (value.ToLowerInvariant())
         {
@@ -188,7 +194,7 @@ public static class CodeGenCli
         }
     }
 
-    private static bool IsValidNamespace(string @namespace, out string error)
+    public static bool IsValidNamespace(string @namespace, out string error)
     {
         if (@namespace.Length == 0)
         {
