@@ -120,7 +120,8 @@ dotnet run --project src/Chetah.Db -- repair --schema <schema.json> [--connectio
   `repair`. `--check` is rejected here rather than silently behaving like `diff`.
 - `repair` — requires exactly one pending migration, verifies it is not in
   `"chetah"."migrations"` and that the live catalog still matches the previous
-  migration's snapshot, prints a replacement planned from the current schema,
+  migration's snapshot (defaults compared through the registry's recorded
+  results, so a default PostgreSQL rewrote is not drift), prints a replacement planned from the current schema,
   archives the failed SQL and failure under `meta/`, replaces the entry in
   place (same id and position), and applies it through the normal transaction.
   Drift, blocked statements, a declined destructive gate, or a declined

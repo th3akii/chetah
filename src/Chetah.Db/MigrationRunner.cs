@@ -702,7 +702,8 @@ internal sealed class MigrationRunner
         var drift = await SchemaDiff.ComputeAsync(
             expected,
             await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken),
-            (table, column) => HasNullsAsync(connection, _schema, table, column, cancellationToken));
+            (table, column) => HasNullsAsync(connection, _schema, table, column, cancellationToken),
+            RecordedDefaults(await IdentityRegistry.ReadAsync(connection, null, cancellationToken)));
 
         if (drift.IsEmpty)
             return true;
@@ -714,6 +715,23 @@ internal sealed class MigrationRunner
             "No migration file was modified. Reconcile those changes before repairing; recovery never "
             + "plans over unexplained drift.");
         return false;
+    }
+
+    /// <summary>The snapshot holds each default as declared; the catalog holds what PostgreSQL made of
+    /// it (<c>'true'</c> on a boolean becomes <c>true</c>). The registry recorded both when the
+    /// previous migration ran, so the drift check compares through those records, exactly like a
+    /// plan does. Only defaults: no table identities, so the check never pairs renames.</summary>
+    private static ResolvedIdentities RecordedDefaults(IdentityRegistry registry)
+    {
+        var tables = registry.Live("table").ToDictionary(row => row.Id, row => row.Name);
+        var columns = new Dictionary<(string Table, string Column), ResolvedColumn>();
+        foreach (var row in registry.Live("column"))
+        {
+            if (row.TableId is { } tableId && tables.TryGetValue(tableId, out var table))
+                columns[(table, row.Name)] = new ResolvedColumn(table, tableId, row.Name, row.Id, null, row.DeclaredDefault, row.AppliedDefault);
+        }
+
+        return new ResolvedIdentities(new Dictionary<string, ResolvedTable>(), columns, []);
     }
 
     /// <summary>Replaces a pending entry and applies it through the normal transaction. Returns the

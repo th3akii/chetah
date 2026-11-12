@@ -471,6 +471,38 @@ public class MigrationApplyTests
     }
 
     [PostgresFact]
+    public async Task Repair_IsNotBlockedByADefaultPostgresRewrote()
+    {
+        // The previous snapshot declares 'true'; the catalog holds true. That is the recorded
+        // result of applying the declaration, not drift.
+        const string before = """
+            { "$schema": "./chetah.schema.json", "tables": { "probe": { "columns": {
+              "id": { "type": "integer", "nullable": false },
+              "flag": { "type": "boolean", "nullable": false, "default": "true" } } } } }
+            """;
+        const string broken = """
+            { "$schema": "./chetah.schema.json", "tables": { "probe": { "columns": {
+              "id": { "type": "integer", "nullable": false },
+              "flag": { "type": "boolean", "nullable": false, "default": "true" },
+              "size": { "type": "integer", "nullable": false, "default": { "sql": "1 / 0" } } } } } }
+            """;
+        const string fixedSize = """
+            { "$schema": "./chetah.schema.json", "tables": { "probe": { "columns": {
+              "id": { "type": "integer", "nullable": false },
+              "flag": { "type": "boolean", "nullable": false, "default": "true" },
+              "size": { "type": "integer", "nullable": false, "default": 0 } } } } }
+            """;
+        await using var fixture = await Fixture.CreateAsync();
+        Assert.Equal(0, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(before)));
+        Assert.Equal(1, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(broken)));
+
+        var output = new StringWriter();
+        Assert.Equal(0, await fixture.Runner(output, confirmRepair: _ => true).RepairAsync(fixture.Parse(fixedSize)));
+        Assert.DoesNotContain("no longer matches", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(1, await fixture.CountAsync(ColumnExists("probe", "size")));
+    }
+
+    [PostgresFact]
     public async Task AddingNotNullColumnWithoutDefault_IsRefusedOnAPopulatedTableOnly()
     {
         const string withFlag = """
