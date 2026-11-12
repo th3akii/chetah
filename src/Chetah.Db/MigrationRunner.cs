@@ -483,6 +483,13 @@ internal sealed class MigrationRunner
             _output.WriteLine($"Recorded baseline {baseline.Id} (no DDL executed).");
         }
 
+        // Replayed or repaired entries and a baseline synchronized the registry after it was read.
+        // Planning on the identities from before would compare each default against a record that
+        // no longer describes the column, and a default PostgreSQL rewrites (`'true'` → `true`) would
+        // come back as a redundant SET DEFAULT migration.
+        registry = await IdentityRegistry.ReadAsync(connection, null, cancellationToken);
+        identities = Identity.Resolve(schema, ids, registry, _dropAdd);
+
         var plan = await ComputePlanAsync(connection, desired, identities, cancellationToken);
         _report.Record(plan);
 

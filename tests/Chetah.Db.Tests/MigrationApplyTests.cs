@@ -445,6 +445,32 @@ public class MigrationApplyTests
     }
 
     [PostgresFact]
+    public async Task Apply_RepairWithRewrittenDefault_PlansNoFollowUpMigration()
+    {
+        // PostgreSQL stores DEFAULT 'true' on a boolean as `true`. The plan after the repair must
+        // compare against the default the repair just recorded, not the registry read before it.
+        const string fixedBoolean = """
+            { "$schema": "./chetah.schema.json", "tables": { "probe": { "columns": {
+              "id": { "type": "integer", "nullable": false },
+              "flag": { "type": "boolean", "nullable": false, "default": "true" } } } } }
+            """;
+        await using var fixture = await Fixture.CreateAsync();
+        Assert.Equal(1, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(BrokenDefaultSchema)));
+
+        var output = new StringWriter();
+        Assert.Equal(0, await fixture.Runner(
+                output,
+                recover: (_, _) => PendingMigrationAction.Repair,
+                confirmRepair: _ => true)
+            .ApplyAsync(fixture.Parse(fixedBoolean)));
+
+        var store = new MigrationStore(fixture.MigrationsDirectory);
+        Assert.Single(store.ReadJournal().Entries);
+        Assert.DoesNotContain("SET DEFAULT", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Schema is in sync", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
     public async Task AddingNotNullColumnWithoutDefault_IsRefusedOnAPopulatedTableOnly()
     {
         const string withFlag = """
