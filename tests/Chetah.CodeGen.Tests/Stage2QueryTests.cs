@@ -80,6 +80,27 @@ public class Stage2QueryTests
     }
 
     [Fact]
+    public void CapturedAutoPropertyChains_AreSnapshotsAndParameters()
+    {
+        var owner = new Stage2User(7, "' OR TRUE --", 30);
+        var holder = new OwnerHolder(owner);
+        var query = Database().Select<Stage2User>()
+            .Where(user => user.Id == owner.Id && user.Name == holder.Owner.Name);
+        owner = owner with { Id = 99 };
+        var compiled = query.Compile();
+        Assert.Equal(new object?[] { 7, "' OR TRUE --" }, compiled.Parameters.Select(parameter => parameter.Value));
+        Assert.DoesNotContain("' OR TRUE --", compiled.Sql);
+    }
+
+    [Fact]
+    public void CapturedNullTarget_FailsLikeTheCSharpAccess()
+    {
+        Stage2User? owner = null;
+        var query = Database().Select<Stage2User>();
+        Assert.Throws<NullReferenceException>(() => query.Where(user => user.Id == owner!.Id));
+    }
+
+    [Fact]
     public void NullPatternsAndCollections_AreRejected()
     {
         string pattern = null!;
@@ -501,6 +522,7 @@ public class Stage2QueryTests
 
     public sealed record UserLabel(int Id, string Name);
     public sealed class LabelDto { public string? Name { get; init; } }
+    private sealed record OwnerHolder(Stage2User Owner);
     private sealed class CountingGetter
     {
         public int Calls { get; private set; }

@@ -127,7 +127,8 @@ fallback, no arbitrary getter invocation, no dynamic SQL.
   jointly, which keeps validation honest.
 - Values captured in a lambda are folded at the fluent call (constants and
   captured closure locals/field chains only — no arbitrary getters, no static
-  field traversal) and snapshotted, so later mutations cannot change an
+  field traversal; a compiler-generated auto-property counts as its backing
+  field, which is read directly, 2026-11-12) and snapshotted, so later mutations cannot change an
   already-built query. Numeric casts on scalars translate to SQL `CAST`
   semantics; membership items convert with the capturing code's own CLR cast
   semantics.

@@ -85,7 +85,11 @@ expression tree, so C# patterns do not compile there: use `== null` / `!= null`
 (`is null` / `is not null` are rejected by the compiler with CS8122).
 
 Captured values and collections are snapshotted at the fluent call, so mutating
-the captured variable afterwards cannot change a query you already built.
+the captured variable afterwards cannot change a query you already built. A
+captured object's auto-properties fold the same way — `b.AuthorId == author.Id`
+binds `author.Id` as a parameter — by reading the compiler-generated backing
+field, so no getter runs; a hand-written getter is still refused. A captured
+`null` in such a chain throws `NullReferenceException`, as the C# access would.
 
 A captured `DateTime` is bound by its `Kind` and by the column it is compared with
 ([`writing-a-schema.md`](writing-a-schema.md#datetime-values)): a UTC instant filters

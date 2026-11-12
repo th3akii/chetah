@@ -396,15 +396,28 @@ internal sealed class QueryExpressionTranslator(IReadOnlyDictionary<ParameterExp
     internal static bool TryValue(Expression expression, out object? value)
     {
         if (expression is ConstantExpression constant) { value = constant.Value; return true; }
-        if (expression is MemberExpression { Member: FieldInfo field, Expression: not null } member
+        if (expression is MemberExpression { Expression: not null } member
+            && (member.Member as FieldInfo ?? AutoPropertyField(member.Member)) is { } field
             && TryValue(member.Expression, out var target))
         {
-            value = field.GetValue(target);
+            value = field.GetValue(target ?? throw new NullReferenceException(
+                $"Captured value {member.Expression} is null, so {member} cannot be read."));
             return true;
         }
         value = null;
         return false;
     }
+
+    /// <summary>
+    /// The backing field of a compiler-generated auto-property (generated models, records,
+    /// <c>{ get; set; }</c>), read directly so no getter runs: folding stays a field chain, and a
+    /// hand-written getter is still refused (D004).
+    /// </summary>
+    private static FieldInfo? AutoPropertyField(MemberInfo member) =>
+        member is PropertyInfo { GetMethod: { IsStatic: false } getter, DeclaringType: { } owner } property
+        && getter.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false)
+            ? owner.GetField($"<{property.Name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+            : null;
 
     /// <summary>
     /// Membership items are snapshotted at the fluent call, so Convert-wrapped constants or
