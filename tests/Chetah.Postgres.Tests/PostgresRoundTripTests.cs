@@ -102,6 +102,66 @@ public class PostgresRoundTripTests
         }
     }
 
+    /// <summary>
+    /// A DateTime that reaches a column through a CASE (or COALESCE) is still that column's value:
+    /// it is bound by the column's type, so a UTC value written into a `timestamp` column keeps its
+    /// UTC wall clock and a comparison against a CASE of `timestamp` columns compares wall clocks,
+    /// whatever the session zone. Bound as timestamptz, both would shift through America/New_York.
+    /// </summary>
+    [Fact]
+    public async Task DateTimeInsideCaseIsBoundByTheColumnItBecomes()
+    {
+        var root = Environment.GetEnvironmentVariable("CHETAH_CONNECTION_STRING");
+        if (root is null)
+            return;
+
+        var tableName = "chetah_dt_case_" + Guid.NewGuid().ToString("N");
+        var connectionString = new NpgsqlConnectionStringBuilder(root) { Timezone = "America/New_York" }.ConnectionString;
+        var metadata = new Table(tableName, new Column[]
+        {
+            new Column<int>("id") { IsNullable = false },
+            new Column<DateTime>("wall") { IsNullable = false, StoreType = "timestamp" },
+            new Column<DateTime>("instant") { IsNullable = false, StoreType = "timestamptz" },
+        });
+        var db = new PostgresDb(connectionString, new Dictionary<Type, ITableBinding>
+        {
+            [typeof(Probe)] = new TableBinding<Probe>(
+                metadata,
+                reader => new Probe(reader.GetInt32(0), reader.GetDateTime(1), reader.GetDateTime(2)),
+                (reader, offset) => new Probe(reader.GetInt32(offset), reader.GetDateTime(offset + 1), reader.GetDateTime(offset + 2)),
+                new Dictionary<string, string> { ["Id"] = "id", ["Wall"] = "wall", ["Instant"] = "instant" }),
+        });
+
+        var noon = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        await using var connection = new NpgsqlConnection(root);
+        await connection.OpenAsync();
+        try
+        {
+            await Execute(connection, $"CREATE TABLE \"{tableName}\" (id int NOT NULL, wall timestamp NOT NULL, instant timestamptz NOT NULL)");
+            await Execute(connection, $"INSERT INTO \"{tableName}\" VALUES (1, '2000-01-01', '2000-01-01Z'), (2, '2000-01-01', '2000-01-01Z')");
+
+            await db.Update<Probe>()
+                .Set(p => p.Wall, p => p.Id == 1 ? noon : p.Wall)
+                .Where(p => p.Id == 1)
+                .ExecuteAsync();
+            Assert.Equal(true, await Scalar(connection, $"SELECT wall = '2026-01-01 12:00:00' FROM \"{tableName}\" WHERE id = 1"));
+
+            var matched = await db.Select<Probe>().Where(p => (p.Id > 0 ? p.Wall : p.Wall) == noon).ToListAsync();
+            Assert.Equal(1, Assert.Single(matched).Id);
+
+            // An Unspecified value names no instant, through a CASE as much as directly.
+            var wallClock = DateTime.SpecifyKind(noon, DateTimeKind.Unspecified);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => db.Update<Probe>()
+                .Set(p => p.Instant, p => p.Id == 2 ? wallClock : p.Instant)
+                .Where(p => p.Id == 2)
+                .ExecuteAsync());
+        }
+        finally
+        {
+            await Execute(connection, $"DROP TABLE IF EXISTS \"{tableName}\"");
+        }
+    }
+
     private static async Task Execute(NpgsqlConnection connection, string sql)
     {
         await using var command = new NpgsqlCommand(sql, connection);

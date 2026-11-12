@@ -224,6 +224,33 @@ public class PostgresCompilerTests
     }
 
     [Fact]
+    public void ValuesThatBecomeAColumnsValueThroughCaseCastOrCoalesceCarryThatColumn()
+    {
+        var isAdult = new SqlBinary(SqlBinaryOperator.GreaterThan, Id, new SqlValue(0, typeof(int)), typeof(bool), false);
+        SqlExpression Case(SqlExpression yes, SqlExpression no) => new SqlCase(isAdult, yes, no, typeof(int?), true);
+        SqlValue Value(int value) => new(value, typeof(int?));
+
+        // A column compared with a CASE or COALESCE of values, or with a nullability unwrap of one.
+        var predicates = new SqlExpression[]
+        {
+            new SqlBinary(SqlBinaryOperator.Equal, Age, Case(Value(18), Value(21)), typeof(bool), false),
+            new SqlBinary(SqlBinaryOperator.Equal, new SqlCast(Age, typeof(int), true), Value(18), typeof(bool), false),
+            new SqlBinary(SqlBinaryOperator.LessThan,
+                new SqlBinary(SqlBinaryOperator.Coalesce, Value(18), Value(21), typeof(int?), true), Age, typeof(bool), true),
+            // A CASE branch shares its type with a column in the other branch.
+            new SqlBinary(SqlBinaryOperator.Equal, Case(Age, Value(18)), Value(21), typeof(bool), true),
+        };
+
+        foreach (var predicate in predicates)
+        {
+            var compiled = Compile(q => q with { Predicate = predicate });
+            var tied = compiled.Parameters.Where(parameter => !Equals(parameter.Value, 0)).ToArray();
+            Assert.NotEmpty(tied);
+            Assert.All(tied, parameter => Assert.Equal("age", parameter.TargetColumn?.Name));
+        }
+    }
+
+    [Fact]
     public void NullableRelationalComparisonKeepsSqlThreeValuedLogic()
     {
         var compiled = Compile(q => q with

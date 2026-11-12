@@ -322,6 +322,13 @@ the rule. The same applies to a column whose metadata was built by hand without
 `StoreType`: the column type is unknown there, so only `Utc` and `Local` values are
 accepted.
 
+A value is tied to a column whenever it becomes that column's value: written to it
+(`INSERT`, `Set`, `ON CONFLICT`), compared with it (`=`, `<`, `IN`), or reaching
+either through a conditional (`c ? value : row.At`), `??` or a nullable `.Value`.
+Inside a conditional or `??` that has no column of its own, a value also follows
+a column in the other branch, so `row.Id > 0 ? row.At : cutoff` binds `cutoff` as
+`row.At`'s type.
+
 A value that is not tied to a column — an arithmetic operand, a `LIMIT` — keeps the
 provider defaults: `timestamp` for `Unspecified`, `timestamptz` for a known instant.
 
@@ -499,14 +506,18 @@ protected from removal.
 
 ## Enums
 
-A label array, or an object when the type needs a namespace:
+A label array, or an object with the labels under `values`:
 
 ```jsonc
 "enums": {
   "user_status": ["active", "inactive", "banned"],
-  "kind": { "values": ["a", "b"], "schema": "app" }
+  "kind": { "values": ["a", "b"] }
 }
 ```
+
+The object form also accepts `schema`, but like a table's `schema` only `public`
+can be generated today: the generator refuses any other value with the enum's path
+(`enums.kind.schema`).
 
 Labels must be non-empty and unique. A column whose `type` matches a declared enum
 generates a `string` property and is validated as a reference. Each enum also gets

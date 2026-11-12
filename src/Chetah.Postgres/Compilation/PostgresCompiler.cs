@@ -139,11 +139,12 @@ public static class PostgresCompiler
         }
 
         /// <summary>
-        /// Renders an assignment value; the right of SET is a complete expression context. Only a
-        /// bare value is the column's value, so only it inherits the target column's type.
+        /// Renders an assignment value; the right of SET is a complete expression context. Every
+        /// value that becomes the column's value — bare, or as a CASE branch, a COALESCE argument or
+        /// a nullability unwrap — inherits the target column's type.
         /// </summary>
         internal string RenderSetValueFragment(SqlExpression expression, Column? target = null) =>
-            expression is SqlValue value ? RenderValue(value, target) : RenderExpression(expression);
+            target is null ? RenderExpression(expression) : RenderValueOf(expression, target);
 
         /// <summary>Renders a statement predicate (UPDATE … WHERE).</summary>
         internal string RenderPredicateFragment(SqlExpression expression) => RenderExpression(expression);
@@ -999,7 +1000,7 @@ public static class PostgresCompiler
             // decides membership, so the whole result stays two-valued even under negation. The
             // repeated input renders strictly in SQL text order so parameters keep encounter order.
             // Each member is a value of the input column, so it carries that column's type.
-            var inputColumn = PeerColumn(node.Input);
+            var inputColumn = ValueColumn(node.Input);
             string RenderMember(SqlValue member) => RenderValue(member, inputColumn);
 
             var nonNull = node.Values.Where(v => v.Value is not null).ToArray();
@@ -1029,15 +1030,70 @@ public static class PostgresCompiler
             _ => throw new NotSupportedException($"Unsupported SQL unary operator {node.Operator}."),
         };
 
-        private string RenderCase(SqlCase node) =>
-            $"CASE WHEN {RenderChild(node.Test)} THEN {RenderChild(node.IfTrue)} ELSE {RenderChild(node.IfFalse)} END";
+        private string RenderCase(SqlCase node, Column? target = null) =>
+            $"CASE WHEN {RenderChild(node.Test)} THEN {RenderChildValueOf(node.IfTrue, target ?? ValueColumn(node.IfFalse))} "
+            + $"ELSE {RenderChildValueOf(node.IfFalse, target ?? ValueColumn(node.IfTrue))} END";
+
+        private string RenderCoalesce(SqlBinary node, Column? target = null) =>
+            $"COALESCE({RenderChildValueOf(node.Left, target ?? ValueColumn(node.Right))}, "
+            + $"{RenderChildValueOf(node.Right, target ?? ValueColumn(node.Left))})";
+
+        private static bool IsNullabilityUnwrap(SqlCast cast) =>
+            UnwrapNullable(cast.ClrType) == UnwrapNullable(cast.Operand.ClrType);
+
+        /// <summary>
+        /// Renders an expression whose result is a value of <paramref name="target"/>: values that
+        /// pass through unchanged — directly, as CASE branches, COALESCE arguments or nullability
+        /// unwraps — are bound with that column's type. A value of another type inside CASE or
+        /// COALESCE would decide the result type itself (a UTC DateTime would make a <c>timestamp</c>
+        /// CASE <c>timestamptz</c>, shifted through the session zone on the way back). Shared renders
+        /// keep their first text so grouped and DISTINCT expressions stay identical.
+        /// </summary>
+        private string RenderValueOf(SqlExpression expression, Column target)
+        {
+            if (_captureSharedRenders && IsSharedRender(expression))
+                return RenderExpression(expression);
+
+            return expression switch
+            {
+                SqlValue value => RenderValue(value, target),
+                SqlCase caseExpr => RenderCase(caseExpr, target),
+                SqlBinary { Operator: SqlBinaryOperator.Coalesce } coalesce => RenderCoalesce(coalesce, target),
+                SqlCast cast when IsNullabilityUnwrap(cast) => RenderChildValueOf(cast.Operand, target),
+                _ => RenderExpression(expression),
+            };
+        }
+
+        /// <summary><see cref="RenderValueOf"/> as an operand, parenthesized exactly like <see cref="RenderChild"/>.</summary>
+        private string RenderChildValueOf(SqlExpression expression, Column? target)
+        {
+            if (target is null)
+                return RenderChild(expression);
+            var rendered = RenderValueOf(expression, target);
+            return expression is SqlBinary or SqlUnary { Operator: SqlUnaryOperator.Not or SqlUnaryOperator.Negate }
+                ? $"({rendered})"
+                : rendered;
+        }
+
+        /// <summary>
+        /// The column whose values an expression yields: a bare column, or a CASE, COALESCE or
+        /// nullability unwrap over one. Null when the expression computes a new value.
+        /// </summary>
+        private Column? ValueColumn(SqlExpression expression) => expression switch
+        {
+            SqlColumn => PeerColumn(expression),
+            SqlCase caseExpr => ValueColumn(caseExpr.IfTrue) ?? ValueColumn(caseExpr.IfFalse),
+            SqlBinary { Operator: SqlBinaryOperator.Coalesce } coalesce => ValueColumn(coalesce.Left) ?? ValueColumn(coalesce.Right),
+            SqlCast cast when IsNullabilityUnwrap(cast) => ValueColumn(cast.Operand),
+            _ => null,
+        };
 
         private string RenderCast(SqlCast node)
         {
             // Same-underlying casts (nullable .Value unwraps) are a CLR typing no-op: the SQL value is
             // already the same width, so it renders bare and the mapper uses the node ClrType.
             // Different numeric widths keep an explicit CAST so parameter/result widths agree.
-            if (UnwrapNullable(node.ClrType) == UnwrapNullable(node.Operand.ClrType))
+            if (IsNullabilityUnwrap(node))
                 return RenderChild(node.Operand);
 
             return $"CAST({RenderChild(node.Operand)} AS {PostgresTypeName(node.ClrType)})";
@@ -1064,13 +1120,11 @@ public static class PostgresCompiler
             $"\"t{presence.SourceId}\".{QuoteIdentifier(_presenceMarkers[presence.SourceId])}";
 
         /// <summary>
-        /// A comparison operand. A value compared with a bare column is that column's value, so it
-        /// carries the column's declared type into the parameter; any other operand renders as usual.
+        /// A comparison operand. Each side is a value of the column the other side yields, so values
+        /// in it carry that column's declared type into their parameters.
         /// </summary>
         private string RenderComparisonOperand(SqlExpression operand, SqlExpression peer) =>
-            operand is SqlValue value && PeerColumn(peer) is { } column
-                ? RenderValue(value, column)
-                : RenderChild(operand);
+            RenderChildValueOf(operand, ValueColumn(peer));
 
         /// <summary>The metadata of a bare column reference, or null when the peer is not a column.</summary>
         private Column? PeerColumn(SqlExpression expression) =>
@@ -1093,7 +1147,7 @@ public static class PostgresCompiler
             SqlBinaryOperator.Subtract => $"{RenderChild(node.Left)} - {RenderChild(node.Right)}",
             SqlBinaryOperator.Multiply => $"{RenderChild(node.Left)} * {RenderChild(node.Right)}",
             SqlBinaryOperator.Divide => $"{RenderChild(node.Left)} / {RenderChild(node.Right)}",
-            SqlBinaryOperator.Coalesce => $"COALESCE({RenderChild(node.Left)}, {RenderChild(node.Right)})",
+            SqlBinaryOperator.Coalesce => RenderCoalesce(node),
             _ => throw new NotSupportedException($"Unsupported SQL binary operator {node.Operator}."),
         };
 
