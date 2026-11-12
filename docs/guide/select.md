@@ -86,7 +86,7 @@ expression tree, so C# patterns do not compile there: use `== null` / `!= null`
 
 Captured values and collections are snapshotted at the fluent call, so mutating
 the captured variable afterwards cannot change a query you already built. A
-captured object's auto-properties fold the same way — `b.AuthorId == author.Id`
+captured object's auto-properties and anonymous-type members fold the same way — `b.AuthorId == author.Id`
 binds `author.Id` as a parameter — by reading the compiler-generated backing
 field, so no getter runs; a hand-written getter is still refused. A captured
 `null` in such a chain throws `NullReferenceException`, as the C# access would.

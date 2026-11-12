@@ -93,6 +93,16 @@ public class Stage2QueryTests
     }
 
     [Fact]
+    public void CapturedAnonymousTypeMembers_AreParameters()
+    {
+        var filter = new { Owner = new Stage2User(7, "Ada", 30), MinimumAge = (int?)18 };
+        var compiled = Database().Select<Stage2User>()
+            .Where(user => user.Id == filter.Owner.Id && user.Age >= filter.MinimumAge)
+            .Compile();
+        Assert.Equal(new object?[] { 7, 18 }, compiled.Parameters.Select(parameter => parameter.Value));
+    }
+
+    [Fact]
     public void CapturedNullTarget_FailsLikeTheCSharpAccess()
     {
         Stage2User? owner = null;

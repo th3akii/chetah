@@ -409,15 +409,22 @@ internal sealed class QueryExpressionTranslator(IReadOnlyDictionary<ParameterExp
     }
 
     /// <summary>
-    /// The backing field of a compiler-generated auto-property (generated models, records,
-    /// <c>{ get; set; }</c>), read directly so no getter runs: folding stays a field chain, and a
-    /// hand-written getter is still refused (D004).
+    /// The backing field of a compiler-generated property, read directly so no getter runs: folding
+    /// stays a field chain, and a hand-written getter is still refused (D004). Auto-properties
+    /// (generated models, records, <c>{ get; set; }</c>) mark their getter compiler-generated; an
+    /// anonymous type marks the type instead and names its fields <c>&lt;Name&gt;i__Field</c>.
     /// </summary>
-    private static FieldInfo? AutoPropertyField(MemberInfo member) =>
-        member is PropertyInfo { GetMethod: { IsStatic: false } getter, DeclaringType: { } owner } property
-        && getter.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false)
-            ? owner.GetField($"<{property.Name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+    private static FieldInfo? AutoPropertyField(MemberInfo member)
+    {
+        if (member is not PropertyInfo { GetMethod: { IsStatic: false } getter, DeclaringType: { } owner } property)
+            return null;
+
+        var generated = typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute);
+        var name = getter.IsDefined(generated, false) ? $"<{property.Name}>k__BackingField"
+            : owner.IsDefined(generated, false) && owner.Name.Contains("AnonymousType", StringComparison.Ordinal) ? $"<{property.Name}>i__Field"
             : null;
+        return name is null ? null : owner.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+    }
 
     /// <summary>
     /// Membership items are snapshotted at the fluent call, so Convert-wrapped constants or
