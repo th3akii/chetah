@@ -105,6 +105,7 @@ internal sealed class MigrationRunner
     private readonly Func<JournalEntry, bool>? _confirmRepair;
     private readonly bool _check;
     private readonly MigrationReport _report;
+    private readonly string _repairCommand;
     private string _schema = "";
 
     /// <param name="schemaPath">The schema file itself: the tool writes missing <c>"$id"</c> members
@@ -120,6 +121,8 @@ internal sealed class MigrationRunner
     /// <param name="confirmRepair">Explicit confirmation after the replacement SQL has been printed.
     /// Null means repair is unavailable.</param>
     /// <param name="report">Receives the structured outcome of the run; optional.</param>
+    /// <param name="repairCommand">The front end's repair command, suggested when a failed migration
+    /// cannot be recovered without input; the schema and migrations paths are appended.</param>
     public MigrationRunner(
         string connectionString,
         string schemaPath,
@@ -130,7 +133,8 @@ internal sealed class MigrationRunner
         bool check = false,
         Func<JournalEntry, MigrationFailure, PendingMigrationAction?>? recover = null,
         Func<JournalEntry, bool>? confirmRepair = null,
-        MigrationReport? report = null)
+        MigrationReport? report = null,
+        string repairCommand = "chetah-db repair")
     {
         _connectionString = connectionString;
         _schemaPath = schemaPath;
@@ -142,6 +146,7 @@ internal sealed class MigrationRunner
         _recover = recover;
         _confirmRepair = confirmRepair;
         _report = report ?? new MigrationReport();
+        _repairCommand = repairCommand;
     }
 
     /// <summary>Runs a command, holding the migration lock unless the run is read-only. Acquisition
@@ -181,7 +186,7 @@ internal sealed class MigrationRunner
         }
 
         throw new InvalidOperationException(
-            "Another chetah-db run holds the migration lock on this database. Nothing was executed; retry when it finishes.");
+            "Another migration run holds the migration lock on this database. Nothing was executed; retry when it finishes.");
     }
 
     private static async Task ReleaseLockAsync(NpgsqlConnection connection)
@@ -561,7 +566,7 @@ internal sealed class MigrationRunner
         _output.WriteLine($"Migration {entry.Id} previously failed and was rolled back:");
         _output.WriteLine($"  {failure.Error}");
         _output.WriteLine("Nothing was executed. Recover explicitly with:");
-        _output.WriteLine($"  chetah-db repair --schema {_schemaPath} --migrations {_store.MigrationsDirectory}");
+        _output.WriteLine($"  {_repairCommand} --schema {_schemaPath} --migrations {_store.MigrationsDirectory}");
     }
 
     private void WriteRepairRequiresOnePending(JournalEntry entry, IReadOnlyList<JournalEntry> pending)

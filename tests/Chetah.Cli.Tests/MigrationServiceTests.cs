@@ -165,6 +165,8 @@ public sealed class MigrationServiceTests
         var refused = await MigrationService.RunAsync(checkout.Request(MigrationCommand.Apply), Refuse);
         Assert.Equal(ExitCodes.Failed, refused.ExitCode);
         Assert.Contains(refused.Messages, line => line.Contains("--retry-failed", StringComparison.Ordinal));
+        Assert.Contains(refused.Messages, line => line.Contains("chetah repair --yes --schema", StringComparison.Ordinal));
+        Assert.DoesNotContain(refused.Messages, line => line.Contains("chetah-db", StringComparison.Ordinal));
 
         await checkout.ScalarAsync("DELETE FROM users RETURNING 0");
         var retried = await MigrationService.RunAsync(

@@ -110,7 +110,9 @@ internal static class MigrationService
                 request.Check,
                 (entry, failure) => prompts.ChooseRecovery(log, entry.Id, failure.Error),
                 entry => prompts.ConfirmRepair(log, entry.Id),
-                report);
+                report,
+                // Without input only --yes can confirm the replacement, so the hint carries it.
+                "chetah repair --yes");
 
             var exit = request.Command switch
             {
