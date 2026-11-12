@@ -503,6 +503,49 @@ public class MigrationApplyTests
     }
 
     [PostgresFact]
+    public async Task Repair_RenamesTheEntryAfterItsReplacement()
+    {
+        // The failed entry is named after a unique key; the fixed schema drops that key, so the
+        // replacement has no statements and must not keep the misleading name.
+        const string withKey = """
+            { "tables": { "users": { "columns": {
+              "id": { "type": "integer", "nullable": false, "unique": true },
+              "name": { "type": "text", "nullable": false } } } } }
+            """;
+        await using var fixture = await Fixture.CreateAsync();
+        Assert.Equal(0, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(UsersSchema)));
+        await fixture.ExecuteAsync("INSERT INTO users (id, name) VALUES (1, 'Ada'), (1, 'Bob')");
+        Assert.Equal(1, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(withKey)));
+
+        var store = new MigrationStore(fixture.MigrationsDirectory);
+        var failed = store.ReadJournal().Entries[1];
+        Assert.NotEqual("empty", failed.Slug);
+
+        Assert.Equal(0, await fixture.Runner(new StringWriter(), confirmRepair: _ => true)
+            .RepairAsync(fixture.Parse(UsersSchema)));
+
+        var repaired = store.ReadJournal().Entries[1];
+        Assert.Equal("empty", repaired.Slug);
+        Assert.Equal(failed.Id[..14], repaired.Id[..14]);
+        Assert.Equal($"{failed.Id[..14]}_empty", repaired.Id);
+        Assert.False(Directory.Exists(store.MigrationDirectory(failed.Id)));
+        Assert.Equal(repaired.Hash, MigrationStore.Hash(store.ReadSql(repaired.Id)));
+        Assert.DoesNotContain("baseline", store.ReadSql(repaired.Id), StringComparison.Ordinal);
+        Assert.NotNull(store.ReadSnapshot(repaired.Id));
+        Assert.Null(store.ReadFailure(repaired.Id));
+
+        // The failed attempt keeps its original name and error inside the renamed directory.
+        var meta = Path.Combine(store.MigrationDirectory(repaired.Id), "meta");
+        Assert.Contains("23505", File.ReadAllText(Path.Combine(meta, $"{repaired.Id}_attempt_1.json")), StringComparison.Ordinal);
+        Assert.Contains(failed.Id, File.ReadAllText(Path.Combine(meta, $"{repaired.Id}_attempt_1.json")), StringComparison.Ordinal);
+        Assert.Equal(1, await fixture.CountAsync($"SELECT count(*) FROM chetah.migrations WHERE name = '{repaired.Id}'"));
+
+        var check = new StringWriter();
+        Assert.Equal(0, await fixture.Runner(check).ApplyAsync(fixture.Parse(UsersSchema)));
+        Assert.Contains("Schema is in sync", check.ToString(), StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
     public async Task Replay_RefusesANotNullColumnWithoutDefaultOnAPopulatedTable()
     {
         // Planned against an empty table, replayed later on a database whose table has rows.

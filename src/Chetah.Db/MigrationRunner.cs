@@ -790,10 +790,12 @@ internal sealed class MigrationRunner
             return null;
         }
 
-        var repaired = _store.Replace(entry, plan.Operations, desired);
+        var repaired = _store.Replace(entry, plan.Slug, plan.Operations, desired);
         _output.WriteLine(
-            $"Repaired {entry.Id}: {plan.Operations.Count} statement(s) replaced; the previous attempt is archived in "
-            + $"{Path.Combine(_store.MigrationDirectory(entry.Id), "meta")}.");
+            $"Repaired {entry.Id}"
+            + (repaired.Id == entry.Id ? "" : $", renamed {repaired.Id} after its replacement")
+            + $": {plan.Operations.Count} statement(s) replaced; the previous attempt is archived in "
+            + $"{Path.Combine(_store.MigrationDirectory(repaired.Id), "meta")}.");
 
         if (!await ApplyMigrationAsync(
                 connection,
@@ -804,7 +806,7 @@ internal sealed class MigrationRunner
                 registry,
                 cancellationToken))
         {
-            _output.WriteLine($"Repair of {entry.Id} was rolled back. It remains pending and can be repaired again.");
+            _output.WriteLine($"Repair of {repaired.Id} was rolled back. It remains pending and can be repaired again.");
             return null;
         }
 

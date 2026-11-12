@@ -43,6 +43,7 @@ internal sealed class MigrationStore
 {
     internal const string StatementBreakpoint = "--> statement-breakpoint";
     private const string BaselineSql = "-- baseline: existing database recorded as-is; no DDL was executed.";
+    private const string RepairedEmptySql = "-- repaired: the schema already matched the database; no DDL was executed.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -102,11 +103,14 @@ internal sealed class MigrationStore
         return entry;
     }
 
-    /// <summary>Replaces a pending migration in place, keeping its id and position so history order
-    /// is unchanged. The superseded SQL and failure are archived under <c>meta/</c> first; the
-    /// journal is written last, so an interrupted repair leaves a detectable file/hash mismatch
-    /// rather than a journal entry that silently claims SQL no file contains.</summary>
-    public JournalEntry Replace(JournalEntry entry, IReadOnlyList<Operation> operations, CatalogState snapshot)
+    /// <summary>Replaces a pending migration at its position and timestamp, so history order is
+    /// unchanged; it is renamed after the replacement (<c>stamp_slug</c>) when the slug differs, so a
+    /// repaired entry is never named for statements it no longer contains. The superseded SQL and
+    /// failure are archived under <c>meta/</c> first. A renamed entry is copied to its new directory
+    /// before the journal is written and the old directory is removed only after it, so an
+    /// interrupted repair leaves either the old entry intact or a stray directory, never a journal
+    /// entry without files.</summary>
+    public JournalEntry Replace(JournalEntry entry, string slug, IReadOnlyList<Operation> operations, CatalogState snapshot)
     {
         var journal = ReadJournal();
         var index = journal.Entries.ToList().FindIndex(candidate => candidate.Id == entry.Id);
@@ -115,15 +119,41 @@ internal sealed class MigrationStore
 
         ArchiveAttempt(entry);
 
-        var sql = SqlFor(operations);
-        var repaired = new JournalEntry(entry.Id, entry.Slug, Hash(sql), operations.Count, RecordOperations(operations));
+        var id = slug == entry.Slug ? entry.Id : UniqueId(journal, entry.Id[..entry.Id.IndexOf('_')], slug);
+        if (id != entry.Id)
+            CopyRenamed(entry.Id, id);
 
-        WriteFileAtomic(SqlPath(entry.Id), sql);
-        WriteFileAtomic(SnapshotPath(entry.Id), JsonSerializer.Serialize(snapshot, Json) + "\n");
+        var sql = operations.Count == 0 ? RepairedEmptySql + "\n" : SqlFor(operations);
+        var repaired = new JournalEntry(id, slug, Hash(sql), operations.Count, RecordOperations(operations));
+
+        WriteFileAtomic(SqlPath(id), sql);
+        WriteFileAtomic(SnapshotPath(id), JsonSerializer.Serialize(snapshot, Json) + "\n");
         var updated = journal.Entries.ToArray();
         updated[index] = repaired;
         WriteFileAtomic(JournalPath, JsonSerializer.Serialize(new Journal(updated), Json) + "\n");
+
+        if (id != entry.Id)
+            Directory.Delete(MigrationDirectory(entry.Id), recursive: true);
         return repaired;
+    }
+
+    /// <summary>Copies a migration's files to another id, renaming the ones named after it (SQL,
+    /// snapshot, failure, archived attempts). The archived attempts keep their contents, so the
+    /// original name stays on record.</summary>
+    private void CopyRenamed(string from, string to)
+    {
+        var source = MigrationDirectory(from);
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(source, file);
+            var name = Path.GetFileName(relative);
+            if (name.StartsWith(from, StringComparison.Ordinal))
+                name = to + name[from.Length..];
+
+            var target = Path.Combine(MigrationDirectory(to), Path.GetDirectoryName(relative) ?? "", name);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
     }
 
     public string FailurePath(string id) => Path.Combine(MigrationDirectory(id), "meta", id + "_failed.json");
