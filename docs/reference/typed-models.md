@@ -211,10 +211,9 @@ Generated/
 ```
 
 Enum files expose the declared labels as `Values`; enum columns still map to
-`string`, exactly as in the `single` layout. An enum outside the default
-schema is qualified in both its type and file name (`app.kind` →
-`Enums/AppKind.g.cs`, class `AppKind`) so two schemas can declare the same
-enum name. `single` emits the same types in one `Chetah.Schema.g.cs`.
+`string`, exactly as in the `single` layout. Like tables, enums must live in the
+default `public` schema; generation refuses any other. `single` emits the same
+types in one `Chetah.Schema.g.cs`.
 
 Naming: accessor class = PascalCase(table name) + `"Table"` (`users` →
 `UsersTable`); record = `model` or PascalCase(table name) (`User`).

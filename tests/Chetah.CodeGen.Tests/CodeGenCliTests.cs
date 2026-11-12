@@ -9,7 +9,7 @@ public class CodeGenCliTests
         {
           "enums": {
             "user_status": ["active", "inactive", "line\nbreak", "carriage\rreturn", "tab\there", "control\u0001"],
-            "kind": { "values": ["a", "b"], "schema": "app" }
+            "kind": { "values": ["a", "b"] }
           },
           "tables": {
             "users": {
@@ -44,7 +44,7 @@ public class CodeGenCliTests
             [
                 ".chetah-codegen.json",
                 "Chetah.Schema.g.cs",
-                "Enums/AppKind.g.cs",
+                "Enums/Kind.g.cs",
                 "Enums/UserStatus.g.cs",
                 "Tables/Order.g.cs",
                 "Tables/User.g.cs",
@@ -73,8 +73,8 @@ public class CodeGenCliTests
         Assert.Contains("\"tab\\there\"", status, StringComparison.Ordinal);
         Assert.Contains("\"control\\u0001\"", status, StringComparison.Ordinal);
 
-        var kind = File.ReadAllText(temp.Combine("Generated", "Enums", "AppKind.g.cs"));
-        Assert.Contains("public static class AppKind", kind, StringComparison.Ordinal);
+        var kind = File.ReadAllText(temp.Combine("Generated", "Enums", "Kind.g.cs"));
+        Assert.Contains("public static class Kind", kind, StringComparison.Ordinal);
         Assert.Contains("public.user_status", File.ReadAllText(temp.Combine("Generated", "Enums", "UserStatus.g.cs")),
             StringComparison.Ordinal);
     }
@@ -169,7 +169,7 @@ public class CodeGenCliTests
             [
                 ".chetah-codegen.json",
                 "Chetah.Schema.g.cs",
-                "Enums/AppKind.g.cs",
+                "Enums/Kind.g.cs",
                 "Enums/UserStatus.g.cs",
                 "Tables/Order.g.cs",
                 "Tables/User.g.cs",

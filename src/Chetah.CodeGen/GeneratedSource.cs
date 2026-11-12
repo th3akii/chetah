@@ -20,7 +20,7 @@ public static class GeneratedSource
         string @namespace,
         GeneratedLayout layout)
     {
-        ValidateTableSchemas(schema);
+        ValidateSchemas(schema);
         ValidateClrMappings(schema);
         ValidateGeneratedNames(schema);
 
@@ -245,17 +245,23 @@ public static class GeneratedSource
 
     /// <summary>Table metadata carries the table name alone, and that is what every compiler emits,
     /// so a table declared in another schema would be read and written wherever <c>search_path</c>
-    /// resolves its name. Migrations refuse the same declarations (Chetah.Db SchemaCapabilities).</summary>
-    private static void ValidateTableSchemas(Schema schema)
+    /// resolves its name. Migrations refuse the same declarations (Chetah.Db SchemaCapabilities).
+    /// Enums follow the same rule, so one schema file never generates half of a second schema.</summary>
+    private static void ValidateSchemas(Schema schema)
     {
         foreach (var table in schema.Tables)
-        {
-            if (table.Schema != "public")
-                throw new InvalidOperationException(
-                    $"tables.{table.Name}.schema: only the default PostgreSQL schema (public) can be generated, "
-                    + $"but the table declares '{table.Schema}'. Move the table to public, or keep it out of the "
-                    + "schema file.");
-        }
+            RequirePublic($"tables.{table.Name}", "table", table.Schema);
+        foreach (var @enum in schema.Enums ?? [])
+            RequirePublic($"enums.{@enum.Name}", "enum", @enum.Schema);
+    }
+
+    private static void RequirePublic(string path, string kind, string declared)
+    {
+        if (declared != "public")
+            throw new InvalidOperationException(
+                $"{path}.schema: only the default PostgreSQL schema (public) can be generated, "
+                + $"but the {kind} declares '{declared}'. Move the {kind} to public, or keep it out of the "
+                + "schema file.");
     }
 
     private static void ValidateClrMappings(Schema schema)
@@ -298,10 +304,10 @@ public static class GeneratedSource
             var typeName = EnumTypeName(@enum);
             if (!SchemaParser.IsValidIdentifier(typeName))
                 throw new InvalidOperationException(
-                    $"Enum '{QualifiedEnumName(@enum)}' cannot produce a valid C# type name ('{typeName}'). Rename the enum.");
+                    $"Enum '{@enum.Name}' cannot produce a valid C# type name ('{typeName}'). Rename the enum.");
 
-            Reserve(types, typeName, $"enum '{QualifiedEnumName(@enum)}'");
-            Reserve(files, $"Enums/{EnumTypeName(@enum)}.g.cs", $"enum '{QualifiedEnumName(@enum)}'");
+            Reserve(types, typeName, $"enum '{@enum.Name}'");
+            Reserve(files, $"Enums/{typeName}.g.cs", $"enum '{@enum.Name}'");
         }
     }
 
@@ -332,11 +338,7 @@ public static class GeneratedSource
         }
     }
 
-    private static string EnumTypeName(EnumSchema @enum) =>
-        SchemaParser.PascalCase(@enum.Schema == "public" ? @enum.Name : $"{@enum.Schema}_{@enum.Name}");
-
-    private static string QualifiedEnumName(EnumSchema @enum) =>
-        @enum.Schema == "public" ? @enum.Name : $"{@enum.Schema}.{@enum.Name}";
+    private static string EnumTypeName(EnumSchema @enum) => SchemaParser.PascalCase(@enum.Name);
 
     private static string PropertyType(ColumnSchema column) =>
         QualifyClrTypes(column.Nullable ? column.Type.Clr!.NullableName : column.Type.Clr!.Name);

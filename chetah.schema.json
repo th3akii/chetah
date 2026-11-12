@@ -366,11 +366,15 @@
               "uniqueItems": true,
               "items": { "type": "string", "minLength": 1 }
             },
-            "schema": { "$ref": "#/$defs/identifier", "default": "public" }
+            "schema": {
+              "$ref": "#/$defs/identifier",
+              "default": "public",
+              "description": "PostgreSQL namespace. Defaults to public. Only public is supported today: code generation refuses any other namespace."
+            }
           }
         }
       ],
-      "examples": [["active", "inactive", "banned"], { "values": ["a"], "schema": "app" }]
+      "examples": [["active", "inactive", "banned"], { "values": ["a"] }]
     },
     "sequence": {
       "type": "object",

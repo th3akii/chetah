@@ -109,6 +109,22 @@ public class GeneratedSourceTests
     }
 
     [Fact]
+    public void EnumDeclaredInANonPublicSchemaIsRefusedLikeATable()
+    {
+        var schema = SchemaParser.Parse("""
+            {
+              "enums": { "kind": { "values": ["a", "b"], "schema": "app" } },
+              "tables": { "items": { "columns": { "id": { "type": "integer", "nullable": false } } } }
+            }
+            """).Schema!;
+
+        var refusal = Assert.Throws<InvalidOperationException>(
+            () => GeneratedSource.RenderFiles(schema, "N", GeneratedLayout.Split));
+        Assert.Contains("enums.kind.schema", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("'app'", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BclTypesAreEmittedAsGlobalSystemReferences()
     {
         // A model named Guid shadows System.Guid for the whole file, so no CLR type is emitted
