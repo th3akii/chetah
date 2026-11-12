@@ -922,8 +922,9 @@ internal sealed class MigrationRunner
     private static string Short(string hash) => hash.Length <= 12 ? hash : hash[..12];
 
     /// <summary>A pending entry was recorded earlier and is being replayed now — possibly against a
-    /// database that changed since. Re-check the recorded drops against the current catalog and ask
-    /// before executing anything destructive; a hash match alone proves nothing about the live state.</summary>
+    /// database that changed since. Re-check the recorded drops and the statements that depend on the
+    /// rows (NOT NULL without a fill) against the current catalog, and ask before executing anything
+    /// destructive; a hash match alone proves nothing about the live state.</summary>
     private async Task<bool> ValidatePendingAsync(
         NpgsqlConnection connection,
         JournalEntry entry,
@@ -985,6 +986,14 @@ internal sealed class MigrationRunner
             }
         }
 
+        if (await ReplayRefusalAsync(connection, entry.Id, entry.Operations, cancellationToken) is { } refusal)
+        {
+            _output.WriteLine($"Refusing to replay {entry.Id}: {refusal.Statement} cannot succeed.");
+            _output.WriteLine($"  {refusal.Reason}");
+            _output.WriteLine("Nothing was executed. Fix the schema file, then repair this migration.");
+            return false;
+        }
+
         var destructive = entry.Operations
             .Where(operation => operation.Destructive)
             .Select(operation => new Operation(operation.Statement, entry.Slug, "recorded destructive change"))
@@ -998,6 +1007,44 @@ internal sealed class MigrationRunner
 
         _output.WriteLine("Aborted: the recorded destructive change was not confirmed. Nothing was executed.");
         return false;
+    }
+
+    /// <summary>The first recorded statement PostgreSQL would now reject because of the rows in the
+    /// table: the checks a fresh plan makes. Objects the entry renames first are not in the catalog
+    /// under their new names and are left to the transaction.</summary>
+    private async Task<(string Statement, string Reason)?> ReplayRefusalAsync(
+        NpgsqlConnection connection,
+        string id,
+        IReadOnlyList<JournalOperation> recorded,
+        CancellationToken cancellationToken)
+    {
+        var operations = recorded
+            .Where(operation => operation.Kind is OperationKinds.AddColumn or OperationKinds.SetNotNull)
+            .ToArray();
+        if (operations.Length == 0)
+            return null;
+
+        var live = await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken);
+        var snapshot = _store.ReadSnapshot(id);
+        foreach (var operation in operations)
+        {
+            if (operation.Column is not { } column || live.Table(operation.Table) is not { } table)
+                continue;
+
+            if (operation.Kind == OperationKinds.AddColumn
+                && table.Column(column) is null
+                && snapshot?.Table(operation.Table)?.Column(column) is { } added
+                && SchemaDiff.NeedsFill(added)
+                && await HasRowsAsync(connection, _schema, operation.Table, cancellationToken))
+                return (operation.Statement, SchemaDiff.AddNotNullRefusal(operation.Table));
+
+            if (operation.Kind == OperationKinds.SetNotNull
+                && table.Column(column) is not null
+                && await HasNullsAsync(connection, _schema, operation.Table, column, cancellationToken))
+                return (operation.Statement, SchemaDiff.SetNotNullRefusal(operation.Table, column));
+        }
+
+        return null;
     }
 
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)

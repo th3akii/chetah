@@ -503,6 +503,44 @@ public class MigrationApplyTests
     }
 
     [PostgresFact]
+    public async Task Replay_RefusesANotNullColumnWithoutDefaultOnAPopulatedTable()
+    {
+        // Planned against an empty table, replayed later on a database whose table has rows.
+        const string withFlag = """
+            { "tables": { "users": { "columns": {
+              "id": { "type": "integer", "nullable": false },
+              "name": { "type": "text", "nullable": false },
+              "flag": { "type": "boolean", "nullable": false } } } } }
+            """;
+        await using var source = await Fixture.CreateAsync();
+        Assert.Equal(0, await source.Runner(new StringWriter()).ApplyAsync(source.Parse(UsersSchema)));
+        Assert.Equal(0, await source.Runner(new StringWriter()).ApplyAsync(source.Parse(withFlag)));
+        var entries = new MigrationStore(source.MigrationsDirectory).ReadJournal().Entries;
+        Assert.Equal(2, entries.Count);
+
+        await using var target = await Fixture.CreateAsync();
+        CopyDirectory(source.MigrationsDirectory, target.MigrationsDirectory);
+        Directory.Delete(Path.Combine(target.MigrationsDirectory, entries[1].Id), recursive: true);
+        var journalPath = Path.Combine(target.MigrationsDirectory, "_journal.json");
+        var fullJournal = File.ReadAllText(Path.Combine(source.MigrationsDirectory, "_journal.json"));
+        File.WriteAllText(journalPath, JsonSerializer.Serialize(
+            new Journal([entries[0]]),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.Equal(0, await target.Runner(new StringWriter()).ApplyAsync(target.Parse(UsersSchema)));
+        await target.ExecuteAsync("INSERT INTO users (id, name) VALUES (1, 'Ada')");
+
+        CopyDirectory(source.MigrationsDirectory, target.MigrationsDirectory);
+        File.WriteAllText(journalPath, fullJournal);
+        var output = new StringWriter();
+        Assert.Equal(1, await target.Runner(output).ApplyAsync(target.Parse(withFlag)));
+
+        Assert.Contains($"Refusing to replay {entries[1].Id}", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("already has rows", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, await target.CountAsync(ColumnExists("users", "flag")));
+        Assert.Null(new MigrationStore(target.MigrationsDirectory).ReadFailure(entries[1].Id));
+    }
+
+    [PostgresFact]
     public async Task AddingNotNullColumnWithoutDefault_IsRefusedOnAPopulatedTableOnly()
     {
         const string withFlag = """

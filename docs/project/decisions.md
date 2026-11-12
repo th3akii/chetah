@@ -210,7 +210,8 @@ the statements that hit the database are always reviewable.
   Applied migrations are never touched, and repair refuses when more than one
   migration is pending. Retry remains a replay, not a blind one: the recorded
   operations are re-checked against the current catalog (a drop that now has
-  dependents is refused) and any destructive statement is confirmed again.
+  dependents is refused, as is a NOT NULL statement the table's rows now make
+  impossible) and any destructive statement is confirmed again.
   Entries without recorded metadata require confirmation.
 - Destructive statements — DROP TABLE, DROP COLUMN, DROP INDEX, DROP CONSTRAINT and
   non-widening type changes — require an interactive `yes`. Non-interactive runs

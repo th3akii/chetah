@@ -352,7 +352,8 @@ Implementation notes as built:
   column nullable and fill it, or fill/delete the NULL rows first. Rows checked
   at planning time can still change before the apply; that statement then
   fails, rolls back and is recorded as a failure that can be retried or
-  repaired. A replayed pending entry is not re-checked.
+  repaired. A replayed pending entry is checked again against the database
+  before it runs and refused the same way; `repair` replaces it.
 - Managed tables are those in the resolved schema; the `chetah` schema is never
   diffed. Tables in other schemas are untouched.
 - A table-level object that PostgreSQL reports without a column list blocks any
