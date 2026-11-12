@@ -169,18 +169,23 @@ chetah generate && git diff --exit-code Generated/
 `chetah` with no arguments on an interactive terminal opens a menu (arrow keys,
 Enter):
 
-- **Preview migration** — read-only `diff --check`, shown as a table of statements
-  marked safe, destructive or refused.
+- **Preview migration** — read-only `diff --check` behind a spinner, shown as a
+  count of safe, destructive and refused statements, then one colored block per
+  statement with its reason.
 - **Apply migrations** — the preview, a confirmation naming the target
   (`host:port/database`, never the password), then `apply` with the interactive
-  gates.
+  gates; the run's log follows, closed by a green or red verdict line naming the
+  applied migrations.
 - **Repair failed migration** — `repair` with the interactive gates.
-- **Generate models** — shows output directory, namespace and layout, then
-  generates.
+- **Generate models** — shows schema, output directory, namespace and layout,
+  then generates and lists each file written, removed or kept.
 - **Configure project** / **Initialize project** — edit `chetah.json` key by key
   with the same validation as `config set`, or create it.
 
-The header shows the configuration file, schema, migrations directory and whether
-the connection variable is set. Ctrl+C exits with 130. Redirected or dumb
+Each action starts on a fresh screen under a header panel — configuration file,
+schema (flagged when missing), migrations directory with the number of recorded
+and failed migrations (read from the journal, without connecting), and the
+database target or the unset connection variable — and ends with
+*Press Enter to return to the menu*. Ctrl+C exits with 130. Redirected or dumb
 terminals never get the TUI: `chetah` without arguments then prints help and
 exits 2. Colors follow the terminal; `NO_COLOR` disables them.

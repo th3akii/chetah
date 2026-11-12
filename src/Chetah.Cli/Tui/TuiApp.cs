@@ -1,14 +1,16 @@
 using Chetah.Cli.Interactive;
 using Chetah.Cli.Services;
 using Chetah.CodeGen;
+using Chetah.Db;
 using Npgsql;
 using Spectre.Console;
 
 namespace Chetah.Cli.Tui;
 
-/// <summary>The menu shown by <c>chetah</c> with no arguments. Plain prompts over the same services
-/// as the CLI: every safety gate stays in the migration runner, and the TUI only chooses what to run
-/// and how to show it.</summary>
+/// <summary>The menu shown by <c>chetah</c> with no arguments. Prompts over the same services as the
+/// CLI: every safety gate stays in the migration runner, and the TUI only chooses what to run and how
+/// to show it. Each action gets a fresh screen under the project header and ends with a pause, so
+/// its result is read before the menu replaces it.</summary>
 internal static class TuiApp
 {
     private const string Preview = "Preview migration";
@@ -19,6 +21,19 @@ internal static class TuiApp
     private const string Initialize = "Initialize project";
     private const string Exit = "Exit";
     private const string Back = "Back";
+
+    private static readonly Style Accent = new(Color.Aqua);
+
+    private static readonly Dictionary<string, string> Descriptions = new(StringComparer.Ordinal)
+    {
+        [Preview] = "read-only diff of the schema against the database",
+        [Apply] = "preview, confirm, then apply in one transaction",
+        [Repair] = "replace a rolled-back migration with a fresh plan",
+        [Generate] = "write the typed C# models",
+        [Configure] = "edit chetah.json",
+        [Initialize] = "create chetah.json and a starter schema",
+        [Exit] = "",
+    };
 
     public static async Task<int> RunAsync(IAnsiConsole console, CancellationToken cancellationToken)
     {
@@ -42,18 +57,22 @@ internal static class TuiApp
                 return exception.ExitCode;
             }
 
-            WriteHeader(console, project);
-            console.WriteLine();
             while (true)
             {
+                Screen(console, project);
                 var choice = await new SelectionPrompt<string>()
-                    .Title("What would you like to do?")
+                    .Title("[bold]What would you like to do?[/]")
+                    .HighlightStyle(Accent)
+                    .UseConverter(name => Descriptions[name].Length == 0
+                        ? name
+                        : $"{name,-24}[grey]{Descriptions[name]}[/]")
                     .AddChoices(Preview, Apply, Repair, Generate, project.Exists ? Configure : Initialize, Exit)
                     .ShowAsync(console, cancellationToken);
 
                 if (choice == Exit)
                     return ExitCodes.Ok;
 
+                console.Write(new Rule($"[bold]{choice}[/]").LeftJustified().RuleStyle(Accent));
                 try
                 {
                     switch (choice)
@@ -81,20 +100,22 @@ internal static class TuiApp
                                 // file on disk is the truth.
                                 project = ChetahProject.Load();
                             }
-                            WriteHeader(console, project);
-                            break;
+                            continue;
                     }
                 }
                 catch (ChetahException exception)
                 {
-                    console.MarkupLineInterpolated($"[red]{exception.Message}[/]");
+                    Outcome(console, false, exception.Message);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    console.MarkupLineInterpolated($"[red]I/O error: {exception.Message}[/]");
+                    Outcome(console, false, $"I/O error: {exception.Message}");
                 }
 
                 console.WriteLine();
+                await new TextPrompt<string>("[grey]Press Enter to return to the menu[/]")
+                    .AllowEmpty()
+                    .ShowAsync(console, cancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -105,24 +126,70 @@ internal static class TuiApp
         }
     }
 
-    private static void WriteHeader(IAnsiConsole console, ChetahProject project)
+    /// <summary>A fresh screen: the project header, then whatever the action prints.</summary>
+    private static void Screen(IAnsiConsole console, ChetahProject project)
     {
+        console.Clear(home: true);
+
         var schemaPath = project.SchemaPath();
+        var migrations = project.MigrationsDirectory(schemaPath);
         var env = project.Config.ConnectionEnv;
         var connection = Environment.GetEnvironmentVariable(env);
 
-        var grid = new Grid().AddColumn().AddColumn();
-        Row("Config", project.Exists ? project.ConfigPath : "no chetah.json — defaults");
-        Row("Schema", schemaPath + (File.Exists(schemaPath) ? "" : " (missing)"));
-        Row("Migrations", project.MigrationsDirectory(schemaPath));
-        Row("Connection", env + (string.IsNullOrEmpty(connection) ? " (not set)" : " (set)"));
-        if (!string.IsNullOrEmpty(connection))
-            Row("Target", Target(connection));
+        var grid = new Grid().AddColumn(new GridColumn().PadRight(2)).AddColumn();
+        Row("Project", project.Exists
+            ? Markup.Escape(Relative(project.ConfigPath))
+            : "[yellow]no chetah.json[/] [grey]— defaults apply[/]");
+        Row("Schema", Markup.Escape(Relative(schemaPath))
+            + (File.Exists(schemaPath) ? "" : " [red]missing[/]"));
+        Row("Migrations", Markup.Escape(Relative(migrations)) + " [grey]·[/] " + MigrationSummary(migrations));
+        Row("Database", string.IsNullOrEmpty(connection)
+            ? $"[red]{Markup.Escape(env)} is not set[/]"
+            : $"{Markup.Escape(Target(connection))} [grey]via {Markup.Escape(env)}[/]");
 
-        console.Write(new Rule("[bold]chetah[/]").LeftJustified());
-        console.Write(grid);
+        console.Write(new Panel(grid)
+            .Header($" [bold]chetah[/] [grey]{Version}[/] ")
+            .BorderStyle(Accent)
+            .RoundedBorder()
+            .Expand());
+        console.WriteLine();
 
-        void Row(string name, string value) => grid.AddRow(new Text(name, new Style(Color.Grey)), new Text(value));
+        void Row(string name, string markup) => grid.AddRow(new Text(name, new Style(Color.Grey)), new Markup(markup));
+    }
+
+    /// <summary>What the journal records, read from disk only: whether each migration ran is the
+    /// database's to say, and opening the menu must not need a connection.</summary>
+    private static string MigrationSummary(string directory)
+    {
+        try
+        {
+            var store = new MigrationStore(directory);
+            var entries = store.ReadJournal().Entries;
+            if (entries.Count == 0)
+                return "[grey]none recorded[/]";
+
+            var failed = entries.Count(entry => store.ReadFailure(entry.Id) is not null);
+            return $"[grey]{entries.Count} recorded[/]"
+                + (failed == 0 ? "" : $" [red]· {failed} failed: choose {Apply} or {Repair}[/]");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return "[red]journal unreadable[/]";
+        }
+    }
+
+    private static readonly string Version =
+        typeof(TuiApp).Assembly.GetName().Version is { } version ? $"{version.Major}.{version.Minor}.{version.Build}" : "";
+
+    private static string Relative(string path) => Path.GetRelativePath(Environment.CurrentDirectory, path);
+
+    /// <summary>The closing line of an action: one colored verdict instead of another log line.</summary>
+    private static void Outcome(IAnsiConsole console, bool ok, string message)
+    {
+        console.WriteLine();
+        console.Write(new Rule(ok ? $"[green]{Markup.Escape(message)}[/]" : $"[red]{Markup.Escape(message)}[/]")
+            .LeftJustified()
+            .RuleStyle(new Style(ok ? Color.Green : Color.Red)));
     }
 
     /// <summary>Host:Port/Database, never credentials.</summary>
@@ -145,22 +212,26 @@ internal static class TuiApp
         return new MigrationRequest(command, schemaPath, project.MigrationsDirectory(schemaPath), project.ConnectionString(), check);
     }
 
-    /// <summary>A read-only <c>diff --check</c>: the plan as a table, then whatever else the runner
-    /// said. Returns false when the preview itself could not run.</summary>
+    /// <summary>A read-only <c>diff --check</c>: the plan as colored statement blocks, then whatever
+    /// else the runner said. Returns false when the preview itself could not run.</summary>
     private static async Task<bool> PreviewAsync(IAnsiConsole console, ChetahProject project, CancellationToken cancellationToken)
     {
         var request = Request(project, MigrationCommand.Diff, check: true);
-        console.MarkupLineInterpolated($"[grey]Comparing the schema with {Target(request.ConnectionString)}...[/]");
-        var result = await MigrationService.RunAsync(
-            request, MigrationPrompts.NonInteractive(false, false, false), null, cancellationToken);
+        var result = await console.Status()
+            .Spinner(Spinner.Known.Dots)
+            .SpinnerStyle(Accent)
+            .StartAsync(
+                $"Comparing the schema with {Markup.Escape(Target(request.ConnectionString))}…",
+                _ => MigrationService.RunAsync(
+                    request, MigrationPrompts.NonInteractive(false, false, false), null, cancellationToken));
         ThrowIfCanceled(result);
 
         var statements = result.Report.Statements;
         if (statements.Count > 0)
-            console.Write(SpectrePrompts.StatementTable(statements, "Pending changes"));
+            console.Write(SpectrePrompts.Plan(statements, "Pending changes"));
 
-        // The runner prints each statement as "-- note" lines, the SQL, then a blank line; the table
-        // already shows those blocks.
+        // The runner prints each statement as "-- note" lines, the SQL, then a blank line; the plan
+        // above already shows those blocks. The summary line is the plan's header too.
         var inStatement = false;
         foreach (var line in result.Messages)
         {
@@ -168,19 +239,21 @@ internal static class TuiApp
                 inStatement = true;
             else if (line.Length == 0)
                 inStatement = false;
-            else if (!inStatement)
+            else if (!inStatement && !line.Contains("statement(s);", StringComparison.Ordinal))
                 ConsoleLog.WriteLine(console, line);
         }
 
         if (result.Error is not null)
         {
-            console.MarkupLineInterpolated($"[red]Preview failed (exit {result.ExitCode}): {result.Error}[/]");
+            Outcome(console, false, $"Preview failed (exit {result.ExitCode}): {result.Error}");
             return false;
         }
 
         // Exit 3 is pending changes, the expected outcome of a preview with work to do.
         if (result.ExitCode is not (ExitCodes.Ok or ExitCodes.ChangesPending))
-            console.MarkupLineInterpolated($"[red]Preview reported problems (exit {result.ExitCode}).[/]");
+            Outcome(console, false, $"Preview reported problems (exit {result.ExitCode}).");
+        else if (statements.Any(statement => statement.Refusal is not null))
+            Outcome(console, false, "Refused statements block this plan: apply would write nothing.");
         return true;
     }
 
@@ -196,7 +269,7 @@ internal static class TuiApp
         };
         if (!await confirm.ShowAsync(console, cancellationToken))
         {
-            console.MarkupLine("[grey]Nothing was applied.[/]");
+            console.MarkupLine("[grey]Canceled: nothing was applied.[/]");
             return;
         }
 
@@ -206,28 +279,36 @@ internal static class TuiApp
     private static async Task RepairAsync(IAnsiConsole console, ChetahProject project, CancellationToken cancellationToken)
     {
         var request = Request(project, MigrationCommand.Repair);
-        console.MarkupLine("Repair replaces a failed, rolled-back migration with one planned from the current schema, then applies it.");
+        console.MarkupLine("[grey]Repair replaces a failed, rolled-back migration with one planned from the current schema, then applies it. The previous attempt is archived.[/]");
         var confirm = new ConfirmationPrompt($"Repair on [bold]{Markup.Escape(Target(request.ConnectionString))}[/]?")
         {
             DefaultValue = false,
         };
         if (!await confirm.ShowAsync(console, cancellationToken))
+        {
+            console.MarkupLine("[grey]Canceled: nothing was repaired.[/]");
             return;
+        }
 
         await RunLiveAsync(console, request, "Repair", cancellationToken);
     }
 
     private static async Task RunLiveAsync(IAnsiConsole console, MigrationRequest request, string action, CancellationToken cancellationToken)
     {
+        console.WriteLine();
+        console.Write(new Rule($"[grey]{action} log[/]").LeftJustified().RuleStyle(new Style(Color.Grey)));
         MigrationResult result;
         using (var live = new ConsoleLog(console))
             result = await MigrationService.RunAsync(request, SpectrePrompts.Create(console, cancellationToken), live, cancellationToken);
         ThrowIfCanceled(result);
 
+        var applied = result.Report.Applied;
         if (result.ExitCode == ExitCodes.Ok)
-            console.MarkupLineInterpolated($"[green]{action} succeeded.[/]");
+            Outcome(console, true, applied.Count == 0
+                ? $"{action} succeeded: nothing to apply"
+                : $"{action} succeeded: {string.Join(", ", applied)}");
         else
-            console.MarkupLineInterpolated($"[red]{action} failed (exit {result.ExitCode}){(result.Error is null ? "." : ": " + result.Error)}[/]");
+            Outcome(console, false, $"{action} failed (exit {result.ExitCode}){(result.Error is null ? "" : ": " + result.Error)}");
     }
 
     /// <summary>The service reports Ctrl+C as a result; the TUI treats it like a canceled prompt.</summary>
@@ -244,27 +325,34 @@ internal static class TuiApp
         var @namespace = project.Namespace();
         var layout = project.Layout();
 
-        var grid = new Grid().AddColumn().AddColumn();
-        grid.AddRow(new Text("Schema", new Style(Color.Grey)), new Text(schemaPath));
-        grid.AddRow(new Text("Output", new Style(Color.Grey)), new Text(outputDirectory));
+        var grid = new Grid().AddColumn(new GridColumn().PadRight(2)).AddColumn();
+        grid.AddRow(new Text("Schema", new Style(Color.Grey)), new Text(Relative(schemaPath)));
+        grid.AddRow(new Text("Output", new Style(Color.Grey)), new Text(Relative(outputDirectory)));
         grid.AddRow(new Text("Namespace", new Style(Color.Grey)), new Text(@namespace));
         grid.AddRow(new Text("Layout", new Style(Color.Grey)), new Text(GeneratedOutput.LayoutName(layout)));
         console.Write(grid);
+        console.WriteLine();
 
         if (!await new ConfirmationPrompt("Generate models?").ShowAsync(console, cancellationToken))
+        {
+            console.MarkupLine("[grey]Canceled: nothing was written.[/]");
             return;
+        }
 
         var outcome = await CodeGenCli.GenerateAsync(schemaPath, outputDirectory, @namespace, layout, cancellationToken);
         if (outcome.Result is not { } result)
         {
-            console.MarkupLineInterpolated($"[red]Generate failed (exit {outcome.ExitCode}): {outcome.Error}[/]");
+            Outcome(console, false, $"Generate failed (exit {outcome.ExitCode}): {outcome.Error}");
             return;
         }
 
-        console.MarkupLineInterpolated(
-            $"[green]Wrote {result.Written.Count} file(s), removed {result.Deleted.Count} obsolete file(s) in {outputDirectory}.[/]");
+        foreach (var path in result.Written)
+            console.MarkupLineInterpolated($"  [green]wrote[/]    {path}");
+        foreach (var path in result.Deleted)
+            console.MarkupLineInterpolated($"  [grey]removed[/]  {path}");
         foreach (var path in result.Preserved)
-            console.MarkupLineInterpolated($"[yellow]Preserved '{path}': it is no longer generated but is not marked as generated.[/]");
+            console.MarkupLineInterpolated($"  [yellow]kept[/]     {path} [grey](no longer generated, but not marked as generated)[/]");
+        Outcome(console, true, $"Wrote {result.Written.Count} file(s), removed {result.Deleted.Count}");
     }
 
     private static async Task ConfigureAsync(IAnsiConsole console, ChetahProject project, CancellationToken cancellationToken)

@@ -1,6 +1,7 @@
 using Chetah.Cli.Services;
 using Chetah.Db;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace Chetah.Cli.Interactive;
 
@@ -14,7 +15,7 @@ internal static class SpectrePrompts
         (log, statements) =>
         {
             log.Flush();
-            console.Write(StatementTable(statements.Where(statement => statement.Destructive).ToArray(), "Destructive changes"));
+            console.Write(Plan(statements.Where(statement => statement.Destructive).ToArray(), "Destructive changes"));
             return TypedYes(console, "Type [red]yes[/] to apply these destructive changes:", cancellationToken);
         },
         (log, id, error) =>
@@ -43,29 +44,42 @@ internal static class SpectrePrompts
     private const string Repair = "Repair using the current schema";
     private const string Cancel = "Cancel";
 
-    /// <summary>A plan as a table: statement and why it is destructive or refused. Used for previews
-    /// and confirmations.</summary>
-    public static Table StatementTable(IReadOnlyList<PlannedStatement> statements, string title)
+    /// <summary>A plan as a summary line and one bordered block per statement, colored by effect, so
+    /// the SQL keeps its own line breaks instead of wrapping inside a table cell. Used for previews and
+    /// confirmations.</summary>
+    public static IRenderable Plan(IReadOnlyList<PlannedStatement> statements, string title)
     {
-        var table = new Table()
-            .Title(title)
-            .Border(TableBorder.Rounded)
-            .AddColumn("#")
-            .AddColumn("Statement")
-            .AddColumn("Effect");
+        var refused = statements.Count(statement => statement.Refusal is not null);
+        var destructive = statements.Count(statement => statement.Refusal is null && statement.Destructive);
+        var safe = statements.Count - refused - destructive;
+
+        var rows = new List<IRenderable>
+        {
+            new Markup(
+                $"[bold]{Markup.Escape(title)}[/]  [grey]{statements.Count} statement(s):[/] "
+                + $"[green]{safe} safe[/] [grey]·[/] [yellow]{destructive} destructive[/] [grey]·[/] [red]{refused} refused[/]"),
+        };
 
         for (var index = 0; index < statements.Count; index++)
         {
             var statement = statements[index];
-            var effect = statement.Refusal is not null
-                ? new Markup($"[red]refused:[/] {Markup.Escape(statement.Refusal)}")
+            var (color, label, note) = statement.Refusal is not null
+                ? (Color.Red, "refused", statement.Refusal)
                 : statement.Destructive
-                    ? new Markup($"[yellow]destructive:[/] {Markup.Escape(statement.Reason ?? "")}")
-                    : new Markup("[green]safe[/]");
-            table.AddRow(new Text((index + 1).ToString()), new Text(statement.Sql + ";"), effect);
+                    ? (Color.Yellow, "destructive", statement.Reason)
+                    : (Color.Green, "safe", null);
+
+            IRenderable body = note is null
+                ? new Text(statement.Sql + ";")
+                : new Rows(new Text(statement.Sql + ";"), new Text(note, new Style(color)));
+            rows.Add(new Panel(body)
+                .Header($" {index + 1} · {label} ")
+                .BorderColor(color)
+                .RoundedBorder()
+                .Expand());
         }
 
-        return table;
+        return new Rows(rows);
     }
 
     private static bool TypedYes(IAnsiConsole console, string question, CancellationToken cancellationToken)
