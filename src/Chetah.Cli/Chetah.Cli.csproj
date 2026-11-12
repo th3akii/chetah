@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>chetah</AssemblyName>
+    <RootNamespace>Chetah.Cli</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>chetah</ToolCommandName>
+    <PackageId>Chetah.Cli</PackageId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Chetah.Db\Chetah.Db.csproj" />
+    <ProjectReference Include="..\Chetah.CodeGen\Chetah.CodeGen.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Spectre.Console" Version="0.57.2" />
+    <PackageReference Include="System.CommandLine" Version="3.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Chetah.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

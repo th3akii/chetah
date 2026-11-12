@@ -7,11 +7,13 @@
     <Project Path="src/Chetah.Postgres/Chetah.Postgres.csproj" />
     <Project Path="src/Chetah.CodeGen/Chetah.CodeGen.csproj" />
     <Project Path="src/Chetah.Db/Chetah.Db.csproj" />
+    <Project Path="src/Chetah.Cli/Chetah.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Chetah.Core.Tests/Chetah.Core.Tests.csproj" />
     <Project Path="tests/Chetah.Postgres.Tests/Chetah.Postgres.Tests.csproj" />
     <Project Path="tests/Chetah.CodeGen.Tests/Chetah.CodeGen.Tests.csproj" />
     <Project Path="tests/Chetah.Db.Tests/Chetah.Db.Tests.csproj" />
+    <Project Path="tests/Chetah.Cli.Tests/Chetah.Cli.Tests.csproj" />
   </Folder>
 </Solution>

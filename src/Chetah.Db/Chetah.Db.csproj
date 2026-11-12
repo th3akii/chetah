@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chetah.Db.Tests" />
+    <InternalsVisibleTo Include="chetah" />
+    <InternalsVisibleTo Include="Chetah.Cli.Tests" />
   </ItemGroup>
 
 </Project>
