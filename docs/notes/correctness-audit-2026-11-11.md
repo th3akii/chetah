@@ -45,16 +45,32 @@ reasons listed below. After the fixes all 31 pass.
 Checked-in generated models were regenerated once afterwards (`cca3812`).
 `examples/NewExample` `Grade.Grade` became `GradeColumn`; the old output did not compile (an AUD-11 instance).
 
-Known limits left by the fixes:
+Limits left by the fixes, closed on 2026-11-12:
 
-- A dropped table's own check/exclusion constraints and unexpressible indexes still refuse a replay,
-  because the catalog does not record their owner. Tool-generated journals cannot contain such a
-  drop, so only hand-written journals hit this.
-- DateTime operands wrapped in `CASE` or casts are not tied to a column, so they use the
-  rule for untied values.
-- Enums in non-public schemas are still generated, while tables in them are refused.
-- Comparer checks compare by reference: `HashSet<string>(StringComparer.Ordinal)` is refused even
-  though it behaves like the default.
+- **DateTime through `CASE`, `??` and nullable unwraps.** A value that becomes a column's value
+  through a conditional, a coalesce or `.Value` is tied to that column, and a conditional branch
+  with no column of its own follows the column in the other branch. A UTC value written into a
+  `timestamp` column through a `CASE` is no longer shifted by a non-UTC session.
+  Tests: `PostgresCompilerTests.ValuesThatBecomeAColumnsValueThroughCaseCastOrCoalesceCarryThatColumn`,
+  `PostgresRoundTripTests.DateTimeInsideCaseIsBoundByTheColumnItBecomes` (America/New_York session).
+- **Line endings.** `.gitattributes` checks text out with LF everywhere (no blob changed), and the two
+  multi-line SQL assertions in `SchemaDiffTests` ignore line-ending differences. This also covers
+  the `migrations/**` hash concern under "Not bugs" below.
+- **Non-public enums.** Generation refuses them with `enums.<name>.schema`, like tables.
+  Test: `GeneratedSourceTests.EnumDeclaredInANonPublicSchemaIsRefusedLikeATable`.
+- **Comparers.** `StringComparer.Ordinal` is accepted for string sets, because text `=` is ordinal.
+  A default `SortedSet<string>` is now refused: its culture-aware ordering treats `"a\u00ADb"` and
+  `"ab"` as equal, which `IN` does not.
+  Test: `TypedDeleteQueryTests.MembershipAcceptsAnOrdinalStringComparerBecauseItIsSqlEquality`.
+
+Deferred by design: a replayed `DROP TABLE` still refuses when the table carries a CHECK or
+EXCLUSION constraint or an index the schema file cannot express. The earlier note blamed missing
+owner information, which was wrong: the catalog records the owning table. Refusing is the
+protection policy for unexpressible objects, and planning applies the same rule
+(`MigrationApplyTests.DroppedTableWithACheckConstraint_IsRefused`). A replay refuses exactly when a
+fresh plan against that database would. Letting a table's own unexpressible objects go with it
+would change that policy for planning and replay together. It belongs with executing CHECK
+constraints (migration-limitations.md §2), not with this cleanup.
 
 ## Executive summary
 

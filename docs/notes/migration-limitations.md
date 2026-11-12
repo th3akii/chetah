@@ -148,7 +148,10 @@ CHECK constraints can now be declared (`"checks": [{ "name", "expression" }]`)
 and are validated, but the migration engine does not create or drop them: a file
 that declares one is refused by `diff`/`apply` with its path. Existing checks are
 read from `pg_constraint` as protected objects: never created, matched or
-dropped, and a statement that would remove one is refused with its name.
+dropped, and a statement that would remove one is refused with its name. That
+includes `DROP TABLE` of the table that owns the check: planning refuses it, and
+replaying a recorded drop refuses it the same way when the target database has
+one, so a replay never removes what a fresh plan would protect.
 EXCLUSION constraints cannot be declared.
 
 **Fix (when wanted):** read `contype = 'c'` with `pg_get_constraintdef`, add the
