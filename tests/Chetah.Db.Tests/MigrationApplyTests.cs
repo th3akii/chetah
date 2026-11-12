@@ -488,6 +488,11 @@ public class MigrationApplyTests
         Assert.Contains("already has rows", output.ToString(), StringComparison.Ordinal);
         Assert.Single(new MigrationStore(fixture.MigrationsDirectory).ReadJournal().Entries);
 
+        var diff = new StringWriter();
+        await fixture.Runner(diff).DiffAsync(fixture.Parse(withFlag));
+        Assert.Contains("-- refused:", diff.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("-- safe", diff.ToString(), StringComparison.Ordinal);
+
         await fixture.ExecuteAsync("DELETE FROM users");
         Assert.Equal(0, await fixture.Runner(new StringWriter()).ApplyAsync(fixture.Parse(withFlag)));
         Assert.Equal(1, await fixture.CountAsync(

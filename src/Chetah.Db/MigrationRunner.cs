@@ -287,9 +287,10 @@ internal sealed class MigrationRunner
         {
             if (operation.Blocked)
                 _output.WriteLine($"-- refused: {Refusal(operation)}");
-            _output.WriteLine(operation.Destructive
-                ? $"-- destructive: {operation.Reason}"
-                : "-- safe");
+            if (operation.Destructive)
+                _output.WriteLine($"-- destructive: {operation.Reason}");
+            else if (!operation.Blocked)
+                _output.WriteLine("-- safe");
             _output.WriteLine(operation.Statement + ";");
             _output.WriteLine();
         }
