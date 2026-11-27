@@ -209,7 +209,7 @@ internal sealed class MigrationRunner
 
         if (plan.IsEmpty)
         {
-            _output.WriteLine("No changes: chetah-schema.json matches the live database.");
+            _output.WriteLine($"No changes: {Path.GetFileName(_schemaPath)} matches the live database.");
             // A history problem makes the database unsafe to build on even when the schema agrees.
             return _check && history.Any ? 1 : 0;
         }
