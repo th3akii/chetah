@@ -7,8 +7,10 @@
 
 INSERT uses the same generated model binding as SELECT: `T` resolves to its
 table, values are parameterized, and the statement is compiled before a
-connection opens. PostgreSQL identifier quoting and parameter numbering are the
-compiler's job; user values never become SQL text.
+connection opens. Identifier quoting and parameter numbering are the
+compiler's job; user values never become SQL text. SQLite differs as noted in
+[On SQLite](#on-sqlite); setup is in [`postgresql.md`](postgresql.md) and
+[`sqlite.md`](sqlite.md).
 
 ## Insert one row
 
@@ -169,3 +171,17 @@ counted; an upsert counts each row it inserted or updated.
 
 `CHECK`, `UNIQUE` (without a conflict clause) and foreign-key violations are
 PostgreSQL's to decide and surface as `PostgresException`.
+
+## On SQLite
+
+The same insert API compiles with these differences ([`sqlite.md`](sqlite.md), full table in
+[`../reference/sqlite.md`](../reference/sqlite.md#how-each-construct-compiles)):
+
+- There is no `DEFAULT` keyword: a column that is `DefaultValue` in every row is omitted from the
+  column list, and all columns omitted becomes `DEFAULT VALUES`.
+- `DEFAULT` in some rows but not others of a multi-row insert, and several all-`DEFAULT` rows, are
+  refused.
+- `ON CONFLICT` upserts work; `RETURNING` reads the written table's columns only.
+- `"identity": true` is an `INTEGER PRIMARY KEY AUTOINCREMENT`; omit it exactly as you would a
+  PostgreSQL identity.
+- `CHECK`, `UNIQUE` and foreign-key violations surface as `SqliteException`.

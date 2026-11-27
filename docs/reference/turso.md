@@ -97,7 +97,7 @@ A `TursoDb : ChetahDb` is needed only because `SqliteDb`'s provider-taking const
 |---|---|---|
 | Remote transactions | `SqliteTransaction` routes to `Turso.TursoTransaction` over a Hrana baton; multi-connection behaviour untested | `BeginTransaction` + two statements, rollback, savepoints |
 | `RETURNING` | Chetah's inserts/updates/deletes rely on it; the SQL text runs on the server engine (<https://docs.turso.tech/sql-reference/statements/insert>) | `INSERT … RETURNING`, `UPDATE … RETURNING`, multi-row |
-| `PRAGMA` / `sqlite_schema` for migrations | `Chetah.Db` catalog reads `sqlite_schema`, `PRAGMA table_info`/`foreign_key_list`/`index_list` and rebuilds tables | run `diff --check` against a `turso dev` server |
+| `PRAGMA` / `sqlite_schema` for migrations | The `Chetah.Sqlite` migration catalog reads `sqlite_schema`, `PRAGMA table_info`/`foreign_key_list`/`index_list` and rebuilds tables | run `diff --check` against a `turso dev` server |
 | Declared types for `timestamptz` | `SqliteReader` decides `DateTimeKind` from `GetDataTypeName`; if Turso returns no decltype, instants read back `Unspecified` | create a `timestamptz`-declared column, read `GetDataTypeName` |
 | `DbBatch` | `CanCreateBatch` was `False` on `:memory:` ([inference] remote-only) — irrelevant unless Chetah adopts batches | n/a today |
 
@@ -113,6 +113,6 @@ Compatibility notes per statement: <https://docs.turso.tech/sql-reference/compat
   `MigrationServiceTests` gates on `CHETAH_CONNECTION_STRING`.
 - Cases: a round trip per storage convention (`bool`, `int`, `long`, `string`, `Guid`, both `DateTime` kinds,
   `decimal` precision), `Select`/`Insert`/`Update`/`Delete` with `RETURNING`, one transaction rolled back, and a
-  catalog read through `Chetah.Db`. Assert that an unreachable host surfaces as `HttpRequestException`.
+  catalog read through the `Chetah.Sqlite` migration catalog. Assert that an unreachable host surfaces as `HttpRequestException`.
 - Do not add a package dependency until the migration question above is answered — the tests can live behind the
   environment gate in `Chetah.Sqlite.Tests` only once `Chetah.Turso` exists.

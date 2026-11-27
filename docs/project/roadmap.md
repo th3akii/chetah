@@ -76,7 +76,8 @@ Roughly: single-row and multi-row inserts, updates and deletes with mandatory sc
 **Goal:** Describe tables and columns once, and derive both query metadata and strongly typed models from it.
 
 This stage's open questions from the original draft were answered in Milestone 002:
-the format is JSON, the mechanism is the `Chetah.CodeGen` CLI, and the sync
+the format is JSON, the mechanism was a separate CodeGen CLI (now `chetah generate`,
+D015), and the sync
 discipline is "regenerate the generated files" (split layout by default; rationale in
 [`decisions.md`](decisions.md) D002 and D010). What remains open: whether the generated
 shape still fits once `Where`/`Insert` chains consume the typed columns.
@@ -93,14 +94,23 @@ resolution hold up as the query chain grows?
 
 ### Stage 6 — Additional Database Dialect
 
-**Status:** Candidate
+**Status:** Delivered 2026-11-27 — `src/Chetah.Sqlite` (`SqliteDb`) is the second dialect and the
+multi-provider milestone: the same schema format, generated bindings, query builders and migration
+engine, with SQLite's own compiler, catalog, type mapping and migration dialect. `chetah.json` /
+`--provider` select the provider; the editor contracts are per provider
+([`postgres.schema.json`](../../schemas/postgres.schema.json),
+[`sqlite.schema.json`](../../schemas/sqlite.schema.json)). SQLite differences, the rebuild strategy,
+locking and explicit refusals are in [`sqlite.md`](../reference/sqlite.md), the end-to-end guide in
+[`guide/sqlite.md`](../guide/sqlite.md), and the single-tool/provider decision in
+[`decisions.md`](decisions.md) D015. Remote libSQL/Turso remains designed but not built
+([`turso.md`](../reference/turso.md)).
 **Goal:** Prove that query representation, compilation, and execution are genuinely separated by adding a second dialect.
 
-**Gating question:** is the current boundary between shared concepts and dialect-specific compilation actually clean, or only nominally so?
+**Gating question:** is the current boundary between shared concepts and dialect-specific compilation actually clean, or only nominally so? Answered yes: the schema model, query records, journal and diff planning carried over; only the compiler, catalog, DDL, metadata storage, locking and connection handling are provider-specific.
 
 ### Stage 7 — Schema Tooling and Migrations
 
-**Status:** Delivered 2026-11-05 — `src/Chetah.Db` (`chetah-db`) implements the approved diff/push tool: catalog introspection, plain-SQL journal with snapshots, `"chetah"."migrations"` applied-state, and a destructive confirmation gate. Extended 2026-11-06 with persistent object identities (`"$id"`, so renames are paired instead of drop+add), primary keys, foreign keys, unique constraints, indexes, defaults and identity columns, plus a session lock that serialises concurrent runs. Stabilised 2026-11-06: read-only `diff --check` for CI, identity resolution before any write, defaults compared against what was applied, type modifiers, composite keys and referential actions, and refusals instead of silent handling for expression/partial indexes and cross-schema foreign keys. See [`schema-tooling.md`](../reference/schema-tooling.md) and [`decisions.md`](decisions.md) D005–D007.
+**Status:** Delivered 2026-11-05 — the standalone migration executable (since folded into the single `chetah` tool, D015) implements the approved diff/push tool: catalog introspection, plain-SQL journal with snapshots, `"chetah"."migrations"` applied-state, and a destructive confirmation gate. Extended 2026-11-06 with persistent object identities (`"$id"`, so renames are paired instead of drop+add), primary keys, foreign keys, unique constraints, indexes, defaults and identity columns, plus a session lock that serialises concurrent runs. Stabilised 2026-11-06: read-only `diff --check` for CI, identity resolution before any write, defaults compared against what was applied, type modifiers, composite keys and referential actions, and refusals instead of silent handling for expression/partial indexes and cross-schema foreign keys. See [`schema-tooling.md`](../reference/schema-tooling.md) and [`decisions.md`](decisions.md) D005–D007.
 **Goal:** Optional tooling for applying schema changes.
 
 The original conditional is resolved: manual schema management is now real friction (Stage 2 live fixtures seed databases by hand), so the tool is approved, with exactly the author-noted must-have below in scope.

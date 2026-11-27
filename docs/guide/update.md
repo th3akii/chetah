@@ -177,3 +177,16 @@ nothing matched.
 
 `CHECK`, `UNIQUE` and foreign-key violations are PostgreSQL's to decide and
 surface as `PostgresException`.
+
+## On SQLite
+
+The same update API compiles with these differences ([`sqlite.md`](sqlite.md), full table in
+[`../reference/sqlite.md`](../reference/sqlite.md#how-each-construct-compiles)):
+
+- `SetDefault` is refused — SQLite's `UPDATE` has no `DEFAULT`.
+- `UPDATE … FROM` works with the same join rules.
+- `RETURNING` returns the target table's own columns only; returning a joined source's column is
+  refused.
+- `decimal` arithmetic on a column is refused (decimals are stored as TEXT); equality and `IN`
+  work.
+- Violations surface as `SqliteException`.

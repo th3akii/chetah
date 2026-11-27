@@ -205,7 +205,7 @@ var rows = await db.QueryAsync(query, r => new User(
 
 The delegate remains the explicit mapping contract — there is no automatic name
 matching or reflection at runtime. Since milestone 002 the delegate itself is
-**generated** from `chetah-schema.json` instead of written by hand; see
+**generated** from `chetah/schema.json` instead of written by hand; see
 [`typed-models.md`](typed-models.md). The hand-written form still works and
 remains the escape hatch for ad-hoc queries.
 
@@ -274,10 +274,13 @@ constant row at `LIMIT 1`, and `CountAsync` compiles a direct `SELECT COUNT(*)`
 or a counted derived table for queries whose own clauses reduce the row set —
 see [`typed-models.md`](typed-models.md#step-4--typed-queries).
 
-Not implemented, not hidden: transactions, RIGHT/FULL/CROSS joins and automatic
-relationship loading (Stage 5 candidates), expressions outside the frozen
-translator surface (they fail explicitly before any connection), dialects other
-than PostgreSQL. `INSERT`/`UPDATE`/`DELETE` and their typed `RETURNING` chains
+Not implemented, not hidden: RIGHT/FULL/CROSS joins and automatic relationship
+loading (Stage 5 candidates), and expressions outside the frozen translator
+surface (they fail explicitly before any connection). Transactions are started on
+the database with `BeginTransactionAsync` — see
+[`../guide/postgresql.md`](../guide/postgresql.md#transactions); SQLite is the
+second dialect, with its differences in [`sqlite.md`](sqlite.md).
+`INSERT`/`UPDATE`/`DELETE` and their typed `RETURNING` chains
 are documented in [`../guide/insert.md`](../guide/insert.md), [`../guide/update.md`](../guide/update.md) and [`../guide/delete.md`](../guide/delete.md).
 Typed model generation and typed column/nullability metadata arrived in milestone 002; write-side
 column metadata (`IsNullable`, `HasDefault`, identity/computed generation)

@@ -5,9 +5,11 @@
 > [`delete.md`](delete.md) · reference [`typed-models.md`](../reference/typed-models.md),
 > [`basic-select.md`](../reference/basic-select.md)
 
-How to query PostgreSQL through the generated models. Everything here compiles
-to one parameterized statement — user values never become SQL text — and
-unsupported C# expressions fail before a connection opens.
+How to query PostgreSQL and SQLite through the generated models. Everything here
+compiles to one parameterized statement — user values never become SQL text — and
+unsupported C# expressions fail before a connection opens. The provider guides
+cover setup, migrations and transactions: [`postgresql.md`](postgresql.md),
+[`sqlite.md`](sqlite.md).
 
 ## Start a query
 
@@ -178,13 +180,31 @@ ad-hoc queries that do not come from the typed chain.
 count statement — it cannot change how many rows a query returns — but it is
 still validated, so an invalid chain fails here exactly as it would on `ToListAsync`.
 
-Also not implemented: transactions, RIGHT/FULL/CROSS joins,
-automatic relationship loading, and dialects other than PostgreSQL. Writes have
-their own guides — [`insert.md`](insert.md), [`update.md`](update.md) and
-[`delete.md`](delete.md); UPDATE and DELETE reuse this guide's `Where` and join
-rules. See [`roadmap.md`](../project/roadmap.md) for the stage each belongs to,
-and [`decisions.md`](../project/decisions.md) D004/D009/D011/D012/D013 for the
+Also not implemented: RIGHT/FULL/CROSS joins and automatic relationship
+loading. Writes have their own guides — [`insert.md`](insert.md),
+[`update.md`](update.md) and [`delete.md`](delete.md); UPDATE and DELETE reuse
+this guide's `Where` and join rules. Transactions are started on the database,
+not the builder — see [`postgresql.md`](postgresql.md#transactions). SQLite runs
+the same chains with the differences in [On SQLite](#on-sqlite). See
+[`roadmap.md`](../project/roadmap.md) for the stage each belongs to, and
+[`decisions.md`](../project/decisions.md) D004/D009/D011/D012/D013 for the
 rationale.
+
+## On SQLite
+
+The same chains compile with these differences ([`sqlite.md`](sqlite.md), full table in
+[`../reference/sqlite.md`](../reference/sqlite.md#how-each-construct-compiles)):
+
+- `Contains`/`StartsWith`/`EndsWith` compile to `instr`/`substr`, not `LIKE`: matching is exact
+  and case-sensitive, and `%`/`_` are ordinary characters.
+- `ORDER BY` adds explicit `NULLS LAST`/`NULLS FIRST` (SQLite sorts NULL smallest, PostgreSQL
+  largest).
+- `decimal` ordering, range comparison, arithmetic and casts to `int`/`long` are refused —
+  decimals are stored as TEXT; equality, `IN` and `IS NULL` work.
+- Aggregates read differently: `Sum(int)` is `long?`, `Sum(long)` and `Average` are `decimal?`,
+  `Sum(long)` overflows instead of widening, and a `timestamptz` returned by `MIN`/`MAX` comes
+  back `Unspecified`.
+- Ordering and `Min`/`Max` on strings use SQLite's binary collation.
 
 ## Checklist for a new query
 

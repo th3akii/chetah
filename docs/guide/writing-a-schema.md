@@ -1,6 +1,6 @@
 # Writing a schema for Chetah
 
-`chetah-schema.json` is the single source of truth for the shape of the database.
+`chetah/schema.json` is the single source of truth for the shape of the database.
 One file feeds two consumers:
 
 ```text
@@ -262,7 +262,10 @@ model properties, but cannot be created or altered by the migration engine yet.
 
 ## Types
 
-`type` accepts any PostgreSQL type expression:
+`type` accepts any PostgreSQL type expression, and the generated models follow it. SQLite is
+limited to the subset in [`sqlite.md`](sqlite.md#how-values-are-stored) — its bundled JSON Schema
+checks that subset in the editor, and the SQLite migration engine refuses anything outside it by
+path:
 
 - built-in names and their aliases: `integer`/`int4`, `bigint`/`int8`,
   `boolean`/`bool`, `varchar`/`character varying`, `timestamp`, `timestamptz`,
@@ -608,8 +611,11 @@ Migrations, recovery and repair are described in
 ## What the migration engine executes
 
 The format describes more than the engine can apply. That gap is always reported,
-never silently ignored. `diff`, `apply` and `repair` refuse the whole run when the
-file contains any of:
+never silently ignored. SQLite executes a different subset and refuses the rest by
+path — see
+[`../reference/sqlite.md`](../reference/sqlite.md#not-supported--refused-with-the-path-of-each-declaration).
+On PostgreSQL, `diff`, `apply` and `repair` refuse the whole run when the file
+contains any of:
 
 - a non-`public` table `schema`;
 - a column type outside `int4`, `int8`, `text`, `varchar`, `bool`, `uuid`,

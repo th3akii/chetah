@@ -14,11 +14,11 @@
 
 ## Why
 
-`chetah-schema.json` describes columns only. Nothing declares which column
+`chetah/schema.json` describes columns only. Nothing declares which column
 identifies a row, and nothing declares that `orders.user_id` points at
 `users.id`. Two consequences, both already visible:
 
-- `chetah-db apply` creates tables with **no constraints at all** — no primary
+- `chetah migrate apply` creates tables with **no constraints at all** — no primary
   key, no foreign key, no unique, no check. Integrity is whatever the caller
   happens to do.
 - The migration tool refuses to drop any column or table that carries a

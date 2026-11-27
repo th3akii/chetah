@@ -139,3 +139,15 @@ when several joined sources match it — and `0` when nothing matched.
 Foreign-key violations (deleting a row other rows still reference without
 `ON DELETE CASCADE`) are PostgreSQL's to decide and surface as
 `PostgresException`; nothing is deleted.
+
+## On SQLite
+
+The same delete API compiles with these differences ([`sqlite.md`](sqlite.md), full table in
+[`../reference/sqlite.md`](../reference/sqlite.md#how-each-construct-compiles)):
+
+- There is no `USING`: a joined delete compiles to
+  `DELETE FROM t WHERE rowid IN (SELECT …)`, and each target row is deleted once.
+- It is refused for `WITHOUT ROWID` tables and for a table whose columns occupy `rowid`,
+  `_rowid_` and `oid`.
+- `RETURNING` returns the target table's own columns only.
+- Foreign-key violations surface as `SqliteException`; nothing is deleted.

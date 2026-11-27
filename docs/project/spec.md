@@ -3,7 +3,8 @@
 > **Status:** Initial draft  
 > **Project name:** Chetah  
 > **Primary language:** C# / .NET  
-> **Initial database:** PostgreSQL
+> **Initial database:** PostgreSQL (SQLite is supported since the multi-provider
+> milestone; see [`../guide/sqlite.md`](../guide/sqlite.md))
 
 ## 1. Overview
 

@@ -1,8 +1,8 @@
 # Chetah documentation
 
-Chetah is a schema-first .NET ORM for PostgreSQL: one declaration file defines the
-tables, the generator produces typed models from it, and the migration tool
-keeps the database in step with it. The `chetah` command line (and its menu when
+Chetah is a schema-first .NET ORM for PostgreSQL and SQLite: one declaration file
+defines the tables, the generator produces typed models from it, and the migration
+tool keeps the database in step with it. The `chetah` command line (and its menu when
 run without arguments) drives both; see [reference/cli.md](reference/cli.md).
 
 This folder is organised by what you are trying to do.
@@ -19,13 +19,17 @@ docs/
 
 | I want to… | Read |
 |---|---|
-| write or change `chetah-schema.json` | [guide/writing-a-schema.md](guide/writing-a-schema.md) |
+| start from zero on PostgreSQL (install, init, migrate, generate, query, transactions) | [guide/postgresql.md](guide/postgresql.md) |
+| start from zero on SQLite, or move between the two (file / in-memory databases, storage, differences) | [guide/sqlite.md](guide/sqlite.md) |
+| write or change `chetah/schema.json` | [guide/writing-a-schema.md](guide/writing-a-schema.md) |
 | read rows (filter, project, order, page, join, group, count) | [guide/select.md](guide/select.md) |
 | insert rows, use defaults, upsert, return inserted rows | [guide/insert.md](guide/insert.md) |
 | change rows, assign values or expressions, update from joined tables | [guide/update.md](guide/update.md) |
 | remove rows, delete using joined tables | [guide/delete.md](guide/delete.md) |
 | run `chetah`: commands, `chetah.json`, JSON output, exit codes, CI flags, the TUI | [reference/cli.md](reference/cli.md) |
 | understand the diff/apply workflow, ids, gates and history | [reference/schema-tooling.md](reference/schema-tooling.md) |
+| know exactly how SQLite differs from PostgreSQL (constructs, storage, migrations) | [reference/sqlite.md](reference/sqlite.md) |
+| run Chetah against remote libSQL / Turso | [reference/turso.md](reference/turso.md) |
 | use the generated models and the query API | [reference/typed-models.md](reference/typed-models.md), [reference/basic-select.md](reference/basic-select.md) |
 | know what the project is for | [project/spec.md](project/spec.md) |
 | know why something is the way it is | [project/decisions.md](project/decisions.md) |
@@ -40,7 +44,9 @@ docs/
 author needs (the complete property reference, rules, cookbook, common mistakes)
 is in [guide/writing-a-schema.md](guide/writing-a-schema.md), which is also the
 file to hand an AI assistant: it ends with an explicit rule set and a template.
-There is one guide per statement: [guide/select.md](guide/select.md) (terminals,
+Two provider guides walk the whole flow — [guide/postgresql.md](guide/postgresql.md) and
+[guide/sqlite.md](guide/sqlite.md) — and there is one guide per statement:
+[guide/select.md](guide/select.md) (terminals,
 filters, projections, ordering, paging, joins, grouping),
 [guide/insert.md](guide/insert.md) (defaults, multi-row, conflicts),
 [guide/update.md](guide/update.md) (assignments, scoping, `UPDATE … FROM`) and

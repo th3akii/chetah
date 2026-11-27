@@ -136,7 +136,7 @@ alone** — the diff reads every live table in the schema and treats the omitted
 one as `DROP TABLE` (destructive-gated, but it removes the table, its rows, and
 every object owned by it). The safe options are to convert the column, or to
 keep the tool off that database until the type exists in the vocabulary. Do not
-"exclude" a table by deleting it from `chetah-schema.json`.
+"exclude" a table by deleting it from `chetah/schema.json`.
 
 **Fix:** extend `SchemaCatalog`/`SchemaDiff` for the type (catalog type
 comparison incl. modifiers) and remove its entry from `SchemaCapabilities`.
@@ -261,7 +261,7 @@ dropped and re-created (gated).
 ### 11–12. Identity operations at scale — Low
 
 There is no command to adopt a database's ids into a file, or to renumber. An id
-conflict is resolved by editing `chetah-schema.json` (delete the `"$id"` to adopt
+conflict is resolved by editing `chetah/schema.json` (delete the `"$id"` to adopt
 the tracked id, or set it to the tracked id). Ids are deliberately per file:
 two databases built from independently-edited files can hold different id sets
 for the same logical schema; the file is the record that travels.

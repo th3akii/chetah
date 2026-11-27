@@ -14,7 +14,7 @@
 
 ## Why
 
-`chetah-schema.json` is the source of truth for generated code, but nothing uses
+`chetah/schema.json` is the source of truth for generated code, but nothing uses
 it for the database itself: the live schema is created/evolved by hand. Stage
 2's live fixtures already seed PostgreSQL with raw SQL scripts.
 
@@ -28,16 +28,16 @@ A diff/push tool in the drizzle-kit mental model, with cheap inspection added:
 
 - It never diffs file-to-file. `apply` decides by introspecting the live
   PostgreSQL catalog (`pg_class`, `pg_attribute`, `pg_type`, …) and comparing
-  against `chetah-schema.json`.
+  against `chetah/schema.json`.
 - Every executed migration is also recorded to disk as plain SQL, with journal
   metadata, so the bare statements that hit the database are always visible and
   reviewable.
 
 ## Decisions (locked with the author, 2026-11-05)
 
-1. **Own CLI:** originally `src/Chetah.Db` (`chetah-db`), reusing the schema
-   parser/types from `Chetah.CodeGen`. Since D015 both are part of the single `chetah`
-   tool (`chetah migrate …`, `chetah generate`), and those projects are gone.
+1. **Own CLI:** originally a standalone migration executable, reusing the schema
+   parser and types of the generator. Since D015 both are part of the single `chetah` tool
+   (`chetah migrate …`, `chetah generate`), and the separate executables are gone.
 2. **One apply path:** fresh and existing databases go through the same
    diff→journal→execute flow. No dedicated `create` command. First entry on an
    empty database is the full CREATE script; first entry on an existing database
@@ -151,7 +151,7 @@ allocate the same identity.
 
 Matching by name cannot tell a rename from a drop plus an add, and the two have
 opposite consequences: one moves values, the other deletes them. Every table and
-column therefore carries a persistent `"$id"` in `chetah-schema.json`:
+column therefore carries a persistent `"$id"` in `chetah/schema.json`:
 
 ```json
 "users": {
