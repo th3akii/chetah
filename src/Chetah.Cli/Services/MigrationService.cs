@@ -92,7 +92,7 @@ internal static class MigrationService
 
         var log = new LogWriter(live);
         var report = new MigrationReport();
-        var provider = new PostgresMigrationProvider(request.ConnectionString);
+        var provider = CreateProvider(request.ConnectionString);
 
         try
         {
@@ -149,6 +149,27 @@ internal static class MigrationService
         }
 
         MigrationResult Failed(string error) => new(ExitCodes.Failed, error, log.Lines(), report);
+    }
+
+    /// <summary>SQLite when the connection string names a database file (<c>Data Source=</c>,
+    /// <c>Filename=</c>, or a bare <c>*.db</c>/<c>*.sqlite</c> path), PostgreSQL otherwise.</summary>
+    internal static IMigrationProvider CreateProvider(string connectionString) =>
+        LooksLikeSqlite(connectionString)
+            ? new SqliteMigrationProvider(connectionString)
+            : new PostgresMigrationProvider(connectionString);
+
+    internal static bool LooksLikeSqlite(string connectionString)
+    {
+        var text = connectionString.Trim();
+        if (text.Contains('='))
+            return text.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase)
+                || text.StartsWith("DataSource=", StringComparison.OrdinalIgnoreCase)
+                || text.StartsWith("Filename=", StringComparison.OrdinalIgnoreCase);
+
+        return text.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
+            || text.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase)
+            || text.EndsWith(".sqlite3", StringComparison.OrdinalIgnoreCase)
+            || text.EndsWith(".db3", StringComparison.OrdinalIgnoreCase);
     }
 
     private static PlannedStatement ToPlanned(Operation operation) =>

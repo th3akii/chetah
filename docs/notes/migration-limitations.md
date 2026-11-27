@@ -382,3 +382,27 @@ file "removed".
 
 **Fix (when wanted):** add a `partitionBy` declaration (strategy, keys) and a
 partition list to the desired state, then remove this protection.
+
+### 26. SQLite — what differs from PostgreSQL
+
+Migrations also run on SQLite (see [`sqlite.md`](../reference/sqlite.md#migrations) for the type table and the full
+unsupported list). The limits that matter when moving a schema between the two:
+
+- **Table rebuilds.** SQLite's `ALTER TABLE` cannot change a type, nullability, default, key, foreign key or identity,
+  so those changes rebuild the table (copy into a new table, drop, rename, recreate indexes). A rebuild is one
+  statement group per table per plan, runs with foreign keys off, and is checked with `PRAGMA foreign_key_check` before
+  the migration commits. It is correct but not free: the whole table is copied. A rebuild **refuses** to run when the
+  table owns a trigger or an index the schema cannot describe, because they would vanish with the old table.
+- **Coarser types.** `bigint`/`smallint`/`integer` are one type, `varchar(n)` is `text` (no length check), timestamps lose
+  their precision, `numeric` is stored as text, enums are `TEXT` + `CHECK`. Changing between collapsed types is not a
+  change. See the type table.
+- **No declaration, no management.** Generated columns, `CHECK` constraints, views, sequences, arrays, `json`/`jsonb`,
+  `date`/`time`/`interval`, deferrable or `MATCH` foreign keys, expression/partial indexes and non-default schemas are
+  refused on SQLite rather than approximated (item 1 and 2 apply to PostgreSQL only).
+- **Foreign objects block instead of being lost.** Existing views, virtual/shadow, `WITHOUT ROWID`, `STRICT` and
+  `CHECK`-bearing tables are unexpressible relations (like item 25); triggers and custom indexes block the drop or
+  rebuild of their table.
+- **Locking is the whole database.** `BEGIN IMMEDIATE` blocks other writers for the run (readers still work); a
+  concurrent migrator times out after the busy timeout.
+- **Consistency requirement.** A migration only commits if `foreign_key_check` is clean for the whole database, so a
+  file that already violates its foreign keys must be fixed first.

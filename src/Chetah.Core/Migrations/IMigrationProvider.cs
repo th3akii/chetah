@@ -136,4 +136,11 @@ internal interface IMigrationDialect
 
     /// <summary>Why a column that already holds NULLs cannot be made NOT NULL.</summary>
     string SetNotNullRefusal(string table, string column);
+
+    /// <summary>Lets a dialect rewrite the diff's statement-per-change plan before it is shown,
+    /// recorded and executed. A database that cannot express every change as one statement (SQLite
+    /// rebuilds a table to change a column) coalesces them here. <paramref name="live"/> is the catalog
+    /// as read, before any rename in the plan ran; <paramref name="identities"/> maps declared names back
+    /// to the names <paramref name="live"/> still uses. The default keeps the plan as computed.</summary>
+    MigrationPlan Finalize(MigrationPlan plan, CatalogState desired, CatalogState live, ResolvedIdentities? identities) => plan;
 }

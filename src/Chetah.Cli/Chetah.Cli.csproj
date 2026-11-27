@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Chetah.Core\Chetah.Core.csproj" />
     <ProjectReference Include="..\Chetah.Postgres\Chetah.Postgres.csproj" />
+    <ProjectReference Include="..\Chetah.Sqlite\Chetah.Sqlite.csproj" />
     <ProjectReference Include="..\Chetah.CodeGen\Chetah.CodeGen.csproj" />
   </ItemGroup>
 
@@ -27,6 +28,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chetah.Cli.Tests" />
+    <InternalsVisibleTo Include="Chetah.Sqlite.Tests" />
   </ItemGroup>
 
 </Project>

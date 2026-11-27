@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Chetah.Sqlite\Chetah.Sqlite.csproj" />
+    <ProjectReference Include="..\..\src\Chetah.Cli\Chetah.Cli.csproj" />
   </ItemGroup>
 
 </Project>

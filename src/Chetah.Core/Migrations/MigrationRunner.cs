@@ -581,14 +581,18 @@ internal sealed class MigrationRunner
         DbConnection connection,
         CatalogState desired,
         ResolvedIdentities identities,
-        CancellationToken cancellationToken) =>
-        await SchemaDiff.ComputeAsync(
+        CancellationToken cancellationToken)
+    {
+        var live = await _provider.ReadCatalogAsync(connection, cancellationToken);
+        var plan = await SchemaDiff.ComputeAsync(
             _provider.Dialect,
             desired,
-            await _provider.ReadCatalogAsync(connection, cancellationToken),
+            live,
             (table, column) => _provider.HasNullsAsync(connection, table, column, cancellationToken),
             identities,
             table => _provider.HasRowsAsync(connection, table, cancellationToken));
+        return _provider.Dialect.Finalize(plan, desired, live, identities);
+    }
 
     /// <summary>Prints what differs between the previous migration's snapshot and the live catalog.
     /// A failed migration's transaction rolled back, so the database must still look exactly like the
