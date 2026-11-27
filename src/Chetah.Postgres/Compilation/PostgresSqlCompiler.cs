@@ -1,18 +1,20 @@
 namespace Chetah.Postgres;
 
 /// <summary>
-/// Adapts the concrete PostgreSQL statement compilers to the provider-neutral compiler contract, so
-/// one instance serves every PostgreSQL engine (Npgsql today, a wire-compatible adapter later).
+/// The PostgreSQL dialect of the shared <see cref="SqlCompiler"/>: numbered <c>$n</c> parameters and
+/// PostgreSQL cast type names. Every other construct — <c>FROM</c>/<c>USING</c> write sources,
+/// <c>RETURNING</c>, <c>EXCLUDED</c>, <c>IS DISTINCT FROM</c> — is the base compiler's default form.
+/// One instance serves every PostgreSQL engine (Npgsql today, a wire-compatible adapter later).
 /// </summary>
-public sealed class PostgresSqlCompiler : ISqlCompiler
+public sealed class PostgresSqlCompiler : SqlCompiler
 {
-    public CompiledQuery Compile(SelectQuery query) => PostgresCompiler.Compile(query);
+    protected override string DialectName => "PostgreSQL";
 
-    public CompiledQuery Compile(InsertQuery query) => PostgresInsertCompiler.Compile(query);
+    protected override string RenderParameter(int ordinal) => $"${ordinal}";
 
-    public CompiledQuery Compile(UpdateQuery query) => PostgresUpdateCompiler.Compile(query);
-
-    public CompiledQuery Compile(DeleteQuery query) => PostgresDeleteCompiler.Compile(query);
-
-    public CompiledQuery CompileCount(SelectQuery query) => PostgresCompiler.CompileCount(query);
+    protected override string CastTypeName(Type clrType) =>
+        clrType == typeof(int) ? "integer"
+        : clrType == typeof(long) ? "bigint"
+        : clrType == typeof(decimal) ? "numeric"
+        : throw new InvalidOperationException($"No PostgreSQL cast target for {clrType.Name}.");
 }
