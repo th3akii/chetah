@@ -2,7 +2,7 @@ using System.Collections;
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 internal sealed class QueryExpressionTranslator(IReadOnlyDictionary<ParameterExpression, QueryShape> parameters, bool allowAggregates)
 {
@@ -430,7 +430,7 @@ internal sealed class QueryExpressionTranslator(IReadOnlyDictionary<ParameterExp
     /// Membership items are snapshotted at the fluent call, so Convert-wrapped constants or
     /// captured values are folded there with C# cast semantics (exact widening, unchecked
     /// long→int wrap, decimal truncation toward zero, overflow like the user's own cast).
-    /// Scalar Convert always translates to a PostgreSQL cast instead — this helper exists
+    /// Scalar Convert always translates to a SQL cast instead — this helper exists
     /// only for inline membership elements, where no SQL cast is possible.
     /// </summary>
     private static bool TryElementValue(Expression element, out object? value)

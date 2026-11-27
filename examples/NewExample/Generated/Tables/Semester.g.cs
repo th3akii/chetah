@@ -27,7 +27,7 @@ public static class SemestersTable
             [nameof(Semester.EndsAt)] = "ends_at",
         };
 
-    public static Semester Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Semester Map(global::System.Data.Common.DbDataReader reader)
     {
         return new Semester(
             reader.GetInt32(reader.GetOrdinal("id")),
@@ -38,7 +38,7 @@ public static class SemestersTable
         );
     }
 
-    public static Semester MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Semester MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Semester(
             reader.GetInt32(offset + 0),
@@ -55,6 +55,6 @@ public sealed record Semester(int Id, string AcademicYear, string Term, global::
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Semester> SemesterBinding = new(SemestersTable.Table, SemestersTable.Map, SemestersTable.MapAt, SemestersTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Semester> SemesterBinding = new(SemestersTable.Table, SemestersTable.Map, SemestersTable.MapAt, SemestersTable.PropertyColumns);
 }
 

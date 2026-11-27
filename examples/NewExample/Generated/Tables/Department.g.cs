@@ -23,7 +23,7 @@ public static class DepartmentsTable
             [nameof(Department.Name)] = "name",
         };
 
-    public static Department Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Department Map(global::System.Data.Common.DbDataReader reader)
     {
         return new Department(
             reader.GetInt32(reader.GetOrdinal("id")),
@@ -32,7 +32,7 @@ public static class DepartmentsTable
         );
     }
 
-    public static Department MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Department MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Department(
             reader.GetInt32(offset + 0),
@@ -47,6 +47,6 @@ public sealed record Department(int Id, string Code, string Name);
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Department> DepartmentBinding = new(DepartmentsTable.Table, DepartmentsTable.Map, DepartmentsTable.MapAt, DepartmentsTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Department> DepartmentBinding = new(DepartmentsTable.Table, DepartmentsTable.Map, DepartmentsTable.MapAt, DepartmentsTable.PropertyColumns);
 }
 

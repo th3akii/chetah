@@ -1,3 +1,3 @@
-namespace Chetah.Postgres;
+namespace Chetah;
 
 public sealed record Joined<TLeft, TRight>(TLeft Left, TRight Right);

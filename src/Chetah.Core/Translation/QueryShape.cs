@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 internal abstract record QueryShape(Type Type);
 internal sealed record ScalarShape(SqlExpression Expression) : QueryShape(Expression.ClrType);

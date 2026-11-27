@@ -81,10 +81,10 @@ public class AuditCodeGenTests
     [InlineData("chetah", null)]
     public void GEN04_ModelNameShadowingAGeneratedNamespaceCompilesOrIsRejected(string table, string? model)
     {
-        // Expected: never emit source that cannot compile. Generated code refers to `Npgsql.`,
-        // `System.` and `Chetah.` unqualified from the model's own namespace, so a model named after
-        // one of those roots shadows the namespace for every generated file (CS0426). The default
-        // naming reaches it too: a table named `system` produces the model `System`.
+        // Expected: never emit source that cannot compile. Generated code refers to `System.Common`
+        // and `Chetah.` from the model's own namespace, so a model named after one of those roots
+        // shadows the namespace for every generated file (CS0426). The default naming reaches it
+        // too: a table named `system` produces the model `System`.
         AssertModelNameIsUsableOrRejected((table, model));
     }
 
@@ -309,10 +309,22 @@ public class AuditCodeGenTests
 
     private sealed class TempDirectory : IDisposable
     {
+        /// <summary>
+        /// macOS spells the temp root <c>/var</c>, a symlink to <c>/private/var</c>. MSBuild keeps the
+        /// declared spelling while resolving project references through the physical one, so a
+        /// consumer project built under <c>/var</c> cannot find the relative ProjectReference that
+        /// <c>Chetah.Postgres</c> declares for <c>Chetah.Core</c>. Building from the physical path
+        /// keeps both spellings the same.
+        /// </summary>
+        private static string Physical(string path) =>
+            Directory.Exists("/private" + path) && !path.StartsWith("/private", StringComparison.Ordinal)
+                ? "/private" + path
+                : path;
+
         public TempDirectory()
         {
             Path = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
+                Physical(System.IO.Path.GetTempPath()),
                 "chetah-audit-codegen",
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path);

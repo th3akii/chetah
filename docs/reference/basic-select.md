@@ -149,29 +149,29 @@ ordering outside the group keys) is rejected by the count as well.
 ## Step 3 — execute
 
 ```csharp
-// src/Chetah.Postgres/PostgresDb.cs
-public async Task<IReadOnlyList<T>> QueryAsync<T>(
+// src/Chetah.Core/ChetahDb.cs
+public Task<IReadOnlyList<T>> QueryAsync<T>(
     SelectQuery query,
-    Func<NpgsqlDataReader, T> map,
+    Func<DbDataReader, T> map,
     CancellationToken cancellationToken = default)
-    => await ExecuteAsync(PostgresCompiler.Compile(query), map, cancellationToken);
+    => ExecuteAsync(Compiler.Compile(query), map, cancellationToken);
 ```
 
 `ExecuteAsync` takes the compiled query and:
 
-1. infers a concrete `NpgsqlDbType` for every parameter **before** opening a
-   connection (unsupported parameter types fail there, not mid-query);
+1. asks the provider to resolve every parameter to its concrete `DbParameter`
+   **before** opening a connection (unsupported parameter types fail there, not
+   mid-query);
 2. opens the connection;
-3. adds the ordered, unnamed Npgsql parameters (`Value = parameter.Value ??
-   DBNull.Value`) to the command and executes it, streaming rows into a list
-   while passing your `CancellationToken` through open, execute and read, and
-   disposing command and reader;
+3. adds those ordered parameters to the command and executes it, streaming rows
+   into a list while passing your `CancellationToken` through open, execute and
+   read, and disposing command and reader;
 4. calls `map(reader)` once per row — see step 4.
 
-All awaiting/IO lives in `PostgresDb`; `Chetah.Core` stays synchronous and
-provider-free, so a second dialect (e.g. SQL Server) would add a new
-`Chetah.MsSql` project with its own compiler/executor, and none of the query
-objects or table definitions change.
+All awaiting/IO lives in the shared `ChetahDb` executor; the provider supplies
+compiler, connections and parameter types, so a second dialect adds its own
+provider project and none of the query objects, table definitions or execution
+code change.
 
 Typed `db.Select<T>()…ToListAsync()` runs through the same `ExecuteAsync`
 window; the typed builder compiles, plans output slots and compiles a row
@@ -183,7 +183,7 @@ mapper delegate once, before any connection opens.
 var rows = await db.QueryAsync(UsersTable.Table.SelectAll(), UsersTable.Map);
 ```
 
-For each row, `r` is an `NpgsqlDataReader` positioned on it:
+For each row, `r` is a `DbDataReader` positioned on it:
 
 - `r.GetOrdinal("id")` asks the result set which column index `id` sits at,
   so mapping is resilient to column reordering,

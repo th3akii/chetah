@@ -29,7 +29,7 @@ public static class StudentsTable
             [nameof(Student.Display)] = "display",
         };
 
-    public static Student Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Student Map(global::System.Data.Common.DbDataReader reader)
     {
         var ageOrdinal = reader.GetOrdinal("age");
         var nicknameOrdinal = reader.GetOrdinal("nickname");
@@ -44,7 +44,7 @@ public static class StudentsTable
         );
     }
 
-    public static Student MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Student MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Student(
             reader.GetInt32(offset + 0),
@@ -62,6 +62,6 @@ public sealed record Student(int Id, string FirstName, int? Age, string? Nicknam
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Student> StudentBinding = new(StudentsTable.Table, StudentsTable.Map, StudentsTable.MapAt, StudentsTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Student> StudentBinding = new(StudentsTable.Table, StudentsTable.Map, StudentsTable.MapAt, StudentsTable.PropertyColumns);
 }
 

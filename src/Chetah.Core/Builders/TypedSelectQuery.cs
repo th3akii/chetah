@@ -1,21 +1,21 @@
 using System.Linq.Expressions;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>A finite, SQL-clause query builder; unsupported C# expressions fail before execution.</summary>
 public sealed class TypedSelectQuery<T>
 {
-    private readonly PostgresDb _db;
+    private readonly ChetahDb _db;
     private readonly SelectQuery _query;
     private readonly QueryShape _shape;
     private readonly bool _fullEntity;
 
-    internal TypedSelectQuery(PostgresDb db, TableBinding<T> binding)
+    internal TypedSelectQuery(ChetahDb db, TableBinding<T> binding)
         : this(db, binding.Table.SelectAll(), new EntityShape(typeof(T), binding, 0), true) { }
 
-    internal TypedSelectQuery(PostgresDb db, SelectQuery query, QueryShape shape) : this(db, query, shape, false) { }
+    internal TypedSelectQuery(ChetahDb db, SelectQuery query, QueryShape shape) : this(db, query, shape, false) { }
 
-    private TypedSelectQuery(PostgresDb db, SelectQuery query, QueryShape shape, bool fullEntity)
+    private TypedSelectQuery(ChetahDb db, SelectQuery query, QueryShape shape, bool fullEntity)
     {
         _db = db;
         _query = query;
@@ -151,8 +151,8 @@ public sealed class TypedSelectQuery<T>
     public CompiledQuery Compile() => CompileQuery(_query);
 
     private CompiledQuery CompileQuery(SelectQuery query) => IsEntity
-        ? PostgresCompiler.Compile(query)
-        : PostgresCompiler.Compile(query with { Projection = ProjectionMapper.Plan(_shape).Items });
+        ? _db.Compiler.Compile(query)
+        : _db.Compiler.Compile(query with { Projection = ProjectionMapper.Plan(_shape).Items });
 
     private Task<IReadOnlyList<T>> ExecuteAsync(CompiledQuery compiled, CancellationToken cancellationToken)
     {
@@ -232,11 +232,11 @@ public sealed class TypedSelectQuery<T>
     {
         var capped = Capped(1) with { Orderings = [] };
         if (!_query.IsDistinct)
-            return PostgresCompiler.Compile(capped with { Projection = [new SelectItem(new SqlValue(1, typeof(int)), null)] });
+            return _db.Compiler.Compile(capped with { Projection = [new SelectItem(new SqlValue(1, typeof(int)), null)] });
 
         // Parameterless grouped entity: the group keys are the distinct output DISTINCT would see.
         if (_fullEntity && capped.GroupKeys.Count > 0)
-            return PostgresCompiler.Compile(capped with
+            return _db.Compiler.Compile(capped with
             {
                 Projection = capped.GroupKeys.Select(key => new SelectItem(key, null)).ToArray(),
             });
@@ -259,15 +259,15 @@ public sealed class TypedSelectQuery<T>
     internal CompiledQuery CompileCount()
     {
         if (IsEntity)
-            return PostgresCompiler.CompileCount(_query);
+            return _db.Compiler.CompileCount(_query);
         if (_fullEntity)
-            return PostgresCompiler.CompileCount(_query with
+            return _db.Compiler.CompileCount(_query with
             {
                 Projection = _query.GroupKeys.Select(key => new SelectItem(key, null)).ToArray(),
             });
 
         // DISTINCT counts the projected output, so the planned projection has to reach the compiler.
-        return PostgresCompiler.CompileCount(_query with { Projection = ProjectionMapper.Plan(_shape).Items });
+        return _db.Compiler.CompileCount(_query with { Projection = ProjectionMapper.Plan(_shape).Items });
     }
 
     public async Task<long> CountAsync(CancellationToken cancellationToken = default)

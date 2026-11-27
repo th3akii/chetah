@@ -1,8 +1,8 @@
+using System.Data.Common;
 using System.Linq.Expressions;
 using System.Reflection;
-using Npgsql;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 internal sealed record ProjectionPlan(QueryShape Shape, IReadOnlyList<SelectItem> Items);
 
@@ -40,12 +40,12 @@ internal static class ProjectionMapper
 
     private static void AddSlot(SqlExpression expression, List<SelectItem> items) => items.Add(new SelectItem(expression, $"c{items.Count}"));
 
-    internal static Func<NpgsqlDataReader, T> CreateMapper<T>(ProjectionPlan plan)
+    internal static Func<DbDataReader, T> CreateMapper<T>(ProjectionPlan plan)
     {
-        var reader = Expression.Parameter(typeof(NpgsqlDataReader), "reader");
+        var reader = Expression.Parameter(typeof(DbDataReader), "reader");
         var ordinal = 0;
         var body = Read(plan.Shape, reader, ref ordinal);
-        return Expression.Lambda<Func<NpgsqlDataReader, T>>(body, reader).Compile();
+        return Expression.Lambda<Func<DbDataReader, T>>(body, reader).Compile();
     }
 
     private static Expression Read(QueryShape shape, ParameterExpression reader, ref int ordinal)
@@ -85,8 +85,8 @@ internal static class ProjectionMapper
     private static Expression ReadScalar(ParameterExpression reader, int ordinal, Type type)
     {
         var underlying = Nullable.GetUnderlyingType(type) ?? type;
-        var getField = typeof(NpgsqlDataReader).GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .Single(method => method.Name == nameof(NpgsqlDataReader.GetFieldValue) && method.IsGenericMethodDefinition
+        var getField = typeof(DbDataReader).GetMethods(BindingFlags.Instance | BindingFlags.Public)
+            .Single(method => method.Name == nameof(DbDataReader.GetFieldValue) && method.IsGenericMethodDefinition
                 && method.GetParameters().Length == 1).MakeGenericMethod(underlying);
         Expression value = Expression.Call(reader, getField, Expression.Constant(ordinal));
         if (underlying != type) value = Expression.Convert(value, type);
@@ -99,5 +99,5 @@ internal static class ProjectionMapper
     }
 
     private static MethodCallExpression IsNull(ParameterExpression reader, int ordinal) =>
-        Expression.Call(reader, nameof(NpgsqlDataReader.IsDBNull), Type.EmptyTypes, Expression.Constant(ordinal));
+        Expression.Call(reader, nameof(DbDataReader.IsDBNull), Type.EmptyTypes, Expression.Constant(ordinal));
 }

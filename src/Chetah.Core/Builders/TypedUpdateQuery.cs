@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>
 /// Frozen-immutable fluent UPDATE builder over the registered generated model. Columns come from
@@ -12,15 +12,15 @@ namespace Chetah.Postgres;
 /// </summary>
 public sealed class TypedUpdateQuery<T>
 {
-    private readonly PostgresDb _db;
+    private readonly ChetahDb _db;
     private readonly UpdateQuery _query;
     private readonly QueryShape _shape;
     private readonly bool _allRows;
 
-    internal TypedUpdateQuery(PostgresDb db, TableBinding<T> binding)
+    internal TypedUpdateQuery(ChetahDb db, TableBinding<T> binding)
         : this(db, new UpdateQuery(binding.Table), new EntityShape(typeof(T), binding, sourceId: 0), allRows: false) { }
 
-    private TypedUpdateQuery(PostgresDb db, UpdateQuery query, QueryShape shape, bool allRows)
+    private TypedUpdateQuery(ChetahDb db, UpdateQuery query, QueryShape shape, bool allRows)
     {
         _db = db;
         _query = query;
@@ -178,7 +178,7 @@ public sealed class TypedUpdateQuery<T>
     public CompiledQuery Compile()
     {
         EnsureScope();
-        return PostgresUpdateCompiler.Compile(_query);
+        return _db.Compiler.Compile(_query);
     }
 
     /// <summary>
@@ -198,7 +198,7 @@ public sealed class TypedUpdateQuery<T>
         return new TypedUpdateReturningQuery<T, TResult>(_db, () =>
         {
             EnsureScope();
-            return PostgresUpdateCompiler.Compile(query);
+            return _db.Compiler.Compile(query);
         }, plan);
     }
 

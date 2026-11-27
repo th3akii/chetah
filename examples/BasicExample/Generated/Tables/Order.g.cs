@@ -25,7 +25,7 @@ public static class OrdersTable
             [nameof(Order.Note)] = "note",
         };
 
-    public static Order Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Order Map(global::System.Data.Common.DbDataReader reader)
     {
         var noteOrdinal = reader.GetOrdinal("note");
 
@@ -37,7 +37,7 @@ public static class OrdersTable
         );
     }
 
-    public static Order MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Order MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Order(
             reader.GetInt32(offset + 0),
@@ -53,6 +53,6 @@ public sealed record Order(int Id, int UserId, int Amount, string? Note);
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Order> OrderBinding = new(OrdersTable.Table, OrdersTable.Map, OrdersTable.MapAt, OrdersTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Order> OrderBinding = new(OrdersTable.Table, OrdersTable.Map, OrdersTable.MapAt, OrdersTable.PropertyColumns);
 }
 

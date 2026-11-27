@@ -21,7 +21,7 @@ public static class NotesTable
             [nameof(Note.Body)] = "body",
         };
 
-    public static Note Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Note Map(global::System.Data.Common.DbDataReader reader)
     {
         var bodyOrdinal = reader.GetOrdinal("body");
 
@@ -31,7 +31,7 @@ public static class NotesTable
         );
     }
 
-    public static Note MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Note MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Note(
             reader.GetInt32(offset + 0),
@@ -45,6 +45,6 @@ public sealed record Note(int Id, string? Body);
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Note> NoteBinding = new(NotesTable.Table, NotesTable.Map, NotesTable.MapAt, NotesTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Note> NoteBinding = new(NotesTable.Table, NotesTable.Map, NotesTable.MapAt, NotesTable.PropertyColumns);
 }
 

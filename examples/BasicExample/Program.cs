@@ -1,4 +1,5 @@
-﻿using Chetah.Generated;
+﻿using Chetah;
+using Chetah.Generated;
 using Chetah.Postgres;
 
 var connectionString = Environment.GetEnvironmentVariable("CHETAH_CONNECTION_STRING");

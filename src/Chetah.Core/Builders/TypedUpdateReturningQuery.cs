@@ -1,16 +1,16 @@
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>
-/// The reading half of DELETE … RETURNING. It shares the projection plan and compiled mapper with
+/// The reading half of UPDATE … RETURNING. It shares the projection plan and compiled mapper with
 /// SELECT, and the terminal operators judge the returned row count rather than assuming one row:
 /// a predicate can match no row, one row, or many.
 /// </summary>
-public sealed class TypedDeleteReturningQuery<T, TResult>
+public sealed class TypedUpdateReturningQuery<T, TResult>
 {
     private readonly ReturningQuery<TResult> _query;
 
-    internal TypedDeleteReturningQuery(PostgresDb db, Func<CompiledQuery> compile, ProjectionPlan plan) =>
-        _query = new ReturningQuery<TResult>(db, compile, plan, "DELETE");
+    internal TypedUpdateReturningQuery(ChetahDb db, Func<CompiledQuery> compile, ProjectionPlan plan) =>
+        _query = new ReturningQuery<TResult>(db, compile, plan, "UPDATE");
 
     public CompiledQuery Compile() => _query.Compile();
 

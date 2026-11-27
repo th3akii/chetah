@@ -27,7 +27,7 @@ public static class CoursesTable
             [nameof(Course.Credits)] = "credits",
         };
 
-    public static Course Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Course Map(global::System.Data.Common.DbDataReader reader)
     {
         return new Course(
             reader.GetInt32(reader.GetOrdinal("id")),
@@ -38,7 +38,7 @@ public static class CoursesTable
         );
     }
 
-    public static Course MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Course MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Course(
             reader.GetInt32(offset + 0),
@@ -55,6 +55,6 @@ public sealed record Course(int Id, int DepartmentId, string Code, string Course
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Course> CourseBinding = new(CoursesTable.Table, CoursesTable.Map, CoursesTable.MapAt, CoursesTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Course> CourseBinding = new(CoursesTable.Table, CoursesTable.Map, CoursesTable.MapAt, CoursesTable.PropertyColumns);
 }
 

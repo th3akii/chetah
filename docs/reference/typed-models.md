@@ -159,8 +159,8 @@ public static class UsersTable
         };
 
     // Hand-written (generated) row mappers — no reflection.
-    public static User Map(global::Npgsql.NpgsqlDataReader reader) { … }            // name-based; full-row reads
-    public static User MapAt(global::Npgsql.NpgsqlDataReader reader, int offset) { … } // ordinal offset; joined/partial slots
+    public static User Map(global::System.Data.Common.DbDataReader reader) { … }            // name-based; full-row reads
+    public static User MapAt(global::System.Data.Common.DbDataReader reader, int offset) { … } // ordinal offset; joined/partial slots
 }
 
 public sealed record User(int Id, string Name, int? Age, string Display);
@@ -168,7 +168,7 @@ public sealed record User(int Id, string Name, int? Age, string Display);
 // The same file also contributes its binding to the shared registry type.
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<User> UserBinding =
+    public static readonly global::Chetah.TableBinding<User> UserBinding =
         new(UsersTable.Table, UsersTable.Map, UsersTable.MapAt, UsersTable.PropertyColumns);
 }
 ```
@@ -240,8 +240,8 @@ column names.
 
 Every namespace reference in generated code is `global::`-qualified
 (`global::Chetah.Column`, `global::System.Collections.Generic…`,
-`global::Npgsql.NpgsqlDataReader`), so a table whose model is named `System`,
-`Chetah` or `Npgsql` does not shadow the namespace its own file needs. The same
+`global::System.Data.Common.DbDataReader`), so a table whose model is named `System`
+or `Chetah` does not shadow the namespace its own file needs. The same
 holds for the CLR types C# does not spell as keywords: property types, nullable
 variants and reader expressions use `global::System.` (`global::System.Guid?`,
 `reader.GetFieldValue<global::System.DateOnly>`), so a model named `Guid` or

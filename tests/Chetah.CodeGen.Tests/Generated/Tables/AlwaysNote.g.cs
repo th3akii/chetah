@@ -21,7 +21,7 @@ public static class AlwaysNotesTable
             [nameof(AlwaysNote.Body)] = "body",
         };
 
-    public static AlwaysNote Map(global::Npgsql.NpgsqlDataReader reader)
+    public static AlwaysNote Map(global::System.Data.Common.DbDataReader reader)
     {
         var bodyOrdinal = reader.GetOrdinal("body");
 
@@ -31,7 +31,7 @@ public static class AlwaysNotesTable
         );
     }
 
-    public static AlwaysNote MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static AlwaysNote MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new AlwaysNote(
             reader.GetInt32(offset + 0),
@@ -45,6 +45,6 @@ public sealed record AlwaysNote(int Id, string? Body);
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<AlwaysNote> AlwaysNoteBinding = new(AlwaysNotesTable.Table, AlwaysNotesTable.Map, AlwaysNotesTable.MapAt, AlwaysNotesTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<AlwaysNote> AlwaysNoteBinding = new(AlwaysNotesTable.Table, AlwaysNotesTable.Map, AlwaysNotesTable.MapAt, AlwaysNotesTable.PropertyColumns);
 }
 

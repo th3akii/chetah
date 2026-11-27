@@ -23,7 +23,7 @@ public static class UsersTable
             [nameof(Stage2User.Age)] = "age",
         };
 
-    public static Stage2User Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Stage2User Map(global::System.Data.Common.DbDataReader reader)
     {
         var ageOrdinal = reader.GetOrdinal("age");
 
@@ -34,7 +34,7 @@ public static class UsersTable
         );
     }
 
-    public static Stage2User MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Stage2User MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Stage2User(
             reader.GetInt32(offset + 0),
@@ -49,6 +49,6 @@ public sealed record Stage2User(int Id, string Name, int? Age);
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Stage2User> Stage2UserBinding = new(UsersTable.Table, UsersTable.Map, UsersTable.MapAt, UsersTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Stage2User> Stage2UserBinding = new(UsersTable.Table, UsersTable.Map, UsersTable.MapAt, UsersTable.PropertyColumns);
 }
 

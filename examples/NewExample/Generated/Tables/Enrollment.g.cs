@@ -25,7 +25,7 @@ public static class EnrollmentsTable
             [nameof(Enrollment.Status)] = "status",
         };
 
-    public static Enrollment Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Enrollment Map(global::System.Data.Common.DbDataReader reader)
     {
         return new Enrollment(
             reader.GetInt64(reader.GetOrdinal("student_id")),
@@ -35,7 +35,7 @@ public static class EnrollmentsTable
         );
     }
 
-    public static Enrollment MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Enrollment MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Enrollment(
             reader.GetInt64(offset + 0),
@@ -51,6 +51,6 @@ public sealed record Enrollment(long StudentId, long OfferingId, global::System.
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Enrollment> EnrollmentBinding = new(EnrollmentsTable.Table, EnrollmentsTable.Map, EnrollmentsTable.MapAt, EnrollmentsTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Enrollment> EnrollmentBinding = new(EnrollmentsTable.Table, EnrollmentsTable.Map, EnrollmentsTable.MapAt, EnrollmentsTable.PropertyColumns);
 }
 

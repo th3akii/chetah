@@ -27,7 +27,7 @@ public static class GradesTable
             [nameof(Grade.Comment)] = "comment",
         };
 
-    public static Grade Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Grade Map(global::System.Data.Common.DbDataReader reader)
     {
         var commentOrdinal = reader.GetOrdinal("comment");
 
@@ -40,7 +40,7 @@ public static class GradesTable
         );
     }
 
-    public static Grade MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Grade MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Grade(
             reader.GetInt64(offset + 0),
@@ -57,6 +57,6 @@ public sealed record Grade(long StudentId, long OfferingId, int GradeColumn, glo
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Grade> GradeBinding = new(GradesTable.Table, GradesTable.Map, GradesTable.MapAt, GradesTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Grade> GradeBinding = new(GradesTable.Table, GradesTable.Map, GradesTable.MapAt, GradesTable.PropertyColumns);
 }
 

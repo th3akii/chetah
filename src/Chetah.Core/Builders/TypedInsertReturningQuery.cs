@@ -1,4 +1,4 @@
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>
 /// The reading half of INSERT … RETURNING. It shares the projection plan and compiled mapper with
@@ -9,8 +9,8 @@ public sealed class TypedInsertReturningQuery<T, TResult>
 {
     private readonly ReturningQuery<TResult> _query;
 
-    internal TypedInsertReturningQuery(PostgresDb db, InsertQuery query, ProjectionPlan plan) =>
-        _query = new ReturningQuery<TResult>(db, () => PostgresInsertCompiler.Compile(query), plan, "INSERT");
+    internal TypedInsertReturningQuery(ChetahDb db, InsertQuery query, ProjectionPlan plan) =>
+        _query = new ReturningQuery<TResult>(db, () => db.Compiler.Compile(query), plan, "INSERT");
 
     public CompiledQuery Compile() => _query.Compile();
 

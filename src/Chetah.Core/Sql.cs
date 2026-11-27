@@ -1,4 +1,4 @@
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>Expression-only SQL aggregate markers; these methods cannot execute outside a query.</summary>
 public static class Sql

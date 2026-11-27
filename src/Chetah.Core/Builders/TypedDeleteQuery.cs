@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>
 /// Frozen-immutable fluent DELETE builder over the registered generated model. Predicates and joins
@@ -12,15 +12,15 @@ namespace Chetah.Postgres;
 /// </summary>
 public sealed class TypedDeleteQuery<T>
 {
-    private readonly PostgresDb _db;
+    private readonly ChetahDb _db;
     private readonly DeleteQuery _query;
     private readonly QueryShape _shape;
     private readonly bool _allRows;
 
-    internal TypedDeleteQuery(PostgresDb db, TableBinding<T> binding)
+    internal TypedDeleteQuery(ChetahDb db, TableBinding<T> binding)
         : this(db, new DeleteQuery(binding.Table), new EntityShape(typeof(T), binding, sourceId: 0), allRows: false) { }
 
-    private TypedDeleteQuery(PostgresDb db, DeleteQuery query, QueryShape shape, bool allRows)
+    private TypedDeleteQuery(ChetahDb db, DeleteQuery query, QueryShape shape, bool allRows)
     {
         _db = db;
         _query = query;
@@ -121,7 +121,7 @@ public sealed class TypedDeleteQuery<T>
     public CompiledQuery Compile()
     {
         EnsureScope();
-        return PostgresDeleteCompiler.Compile(_query);
+        return _db.Compiler.Compile(_query);
     }
 
     /// <summary>
@@ -141,7 +141,7 @@ public sealed class TypedDeleteQuery<T>
         return new TypedDeleteReturningQuery<T, TResult>(_db, () =>
         {
             EnsureScope();
-            return PostgresDeleteCompiler.Compile(query);
+            return _db.Compiler.Compile(query);
         }, plan);
     }
 

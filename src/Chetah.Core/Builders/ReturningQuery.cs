@@ -1,4 +1,4 @@
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>
 /// Shared reading half of a write statement with RETURNING (INSERT, UPDATE or DELETE). The compile step is
@@ -8,12 +8,12 @@ namespace Chetah.Postgres;
 /// </summary>
 internal sealed class ReturningQuery<TResult>
 {
-    private readonly PostgresDb _db;
+    private readonly ChetahDb _db;
     private readonly Func<CompiledQuery> _compile;
     private readonly ProjectionPlan _plan;
     private readonly string _statement;
 
-    internal ReturningQuery(PostgresDb db, Func<CompiledQuery> compile, ProjectionPlan plan, string statement)
+    internal ReturningQuery(ChetahDb db, Func<CompiledQuery> compile, ProjectionPlan plan, string statement)
     {
         _db = db;
         _compile = compile;

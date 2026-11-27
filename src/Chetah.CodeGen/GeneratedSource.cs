@@ -112,7 +112,7 @@ public static class GeneratedSource
         sb.AppendLine();
     }
 
-    /// <summary>The Type→binding registry the consumer passes to PostgresDb.</summary>
+    /// <summary>The Type→binding registry the consumer passes to ChetahDb.</summary>
     private static void RenderRegistry(StringBuilder sb, Schema schema, bool partial)
     {
         sb.AppendLine(partial ? "public static partial class ChetahSchema" : "public static class ChetahSchema");
@@ -127,7 +127,7 @@ public static class GeneratedSource
 
         sb.AppendLine("    static ChetahSchema()");
         sb.AppendLine("    {");
-        sb.AppendLine("        Bindings = new global::System.Collections.Generic.Dictionary<global::System.Type, global::Chetah.Postgres.ITableBinding>");
+        sb.AppendLine("        Bindings = new global::System.Collections.Generic.Dictionary<global::System.Type, global::Chetah.ITableBinding>");
         sb.AppendLine("        {");
         foreach (var table in schema.Tables)
             sb.AppendLine($"            [typeof({table.ModelName})] = {table.ModelName}Binding,");
@@ -135,13 +135,13 @@ public static class GeneratedSource
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine(
-            "    public static readonly global::System.Collections.Generic.IReadOnlyDictionary<global::System.Type, global::Chetah.Postgres.ITableBinding> Bindings;");
+            "    public static readonly global::System.Collections.Generic.IReadOnlyDictionary<global::System.Type, global::Chetah.ITableBinding> Bindings;");
         sb.AppendLine("}");
         sb.AppendLine();
     }
 
     private static string BindingField(TableSchema table) =>
-        $"public static readonly global::Chetah.Postgres.TableBinding<{table.ModelName}> {table.ModelName}Binding = "
+        $"public static readonly global::Chetah.TableBinding<{table.ModelName}> {table.ModelName}Binding = "
         + $"new({table.AccessorName}.Table, {table.AccessorName}.Map, {table.AccessorName}.MapAt, "
         + $"{table.AccessorName}.PropertyColumns);";
 
@@ -198,7 +198,7 @@ public static class GeneratedSource
     /// <summary>Generated mapper with one ordinal per nullable column, one expression per property.</summary>
     private static void RenderMap(StringBuilder sb, TableSchema table)
     {
-        sb.AppendLine($"    public static {table.ModelName} Map(global::Npgsql.NpgsqlDataReader reader)");
+        sb.AppendLine($"    public static {table.ModelName} Map(global::System.Data.Common.DbDataReader reader)");
         sb.AppendLine("    {");
 
         foreach (var nullable in table.Columns.Where(c => c.Nullable))
@@ -218,7 +218,7 @@ public static class GeneratedSource
     /// <summary>Generated mapper keyed by schema order at an ordinal offset, for projected/joined results.</summary>
     private static void RenderMapAt(StringBuilder sb, TableSchema table)
     {
-        sb.AppendLine($"    public static {table.ModelName} MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)");
+        sb.AppendLine($"    public static {table.ModelName} MapAt(global::System.Data.Common.DbDataReader reader, int offset)");
         sb.AppendLine("    {");
         RenderReads(sb, table, (_, index) => $"offset + {index}");
         sb.AppendLine("    }");

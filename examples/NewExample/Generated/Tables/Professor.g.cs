@@ -29,7 +29,7 @@ public static class InstructorsTable
             [nameof(Professor.Active)] = "active",
         };
 
-    public static Professor Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Professor Map(global::System.Data.Common.DbDataReader reader)
     {
         return new Professor(
             reader.GetInt32(reader.GetOrdinal("id")),
@@ -41,7 +41,7 @@ public static class InstructorsTable
         );
     }
 
-    public static Professor MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Professor MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Professor(
             reader.GetInt32(offset + 0),
@@ -59,6 +59,6 @@ public sealed record Professor(int Id, int DepartmentId, string FirstName, strin
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Professor> ProfessorBinding = new(InstructorsTable.Table, InstructorsTable.Map, InstructorsTable.MapAt, InstructorsTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Professor> ProfessorBinding = new(InstructorsTable.Table, InstructorsTable.Map, InstructorsTable.MapAt, InstructorsTable.PropertyColumns);
 }
 

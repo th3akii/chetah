@@ -25,7 +25,7 @@ public static class OrdersTable
             [nameof(Stage2Order.Note)] = "note",
         };
 
-    public static Stage2Order Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Stage2Order Map(global::System.Data.Common.DbDataReader reader)
     {
         var noteOrdinal = reader.GetOrdinal("note");
 
@@ -37,7 +37,7 @@ public static class OrdersTable
         );
     }
 
-    public static Stage2Order MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Stage2Order MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Stage2Order(
             reader.GetInt32(offset + 0),
@@ -53,6 +53,6 @@ public sealed record Stage2Order(int Id, int UserId, int Amount, string? Note);
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Stage2Order> Stage2OrderBinding = new(OrdersTable.Table, OrdersTable.Map, OrdersTable.MapAt, OrdersTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Stage2Order> Stage2OrderBinding = new(OrdersTable.Table, OrdersTable.Map, OrdersTable.MapAt, OrdersTable.PropertyColumns);
 }
 

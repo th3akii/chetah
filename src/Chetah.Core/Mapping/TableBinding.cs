@@ -1,18 +1,18 @@
 using System.Collections.ObjectModel;
+using System.Data.Common;
 using System.Reflection;
-using Npgsql;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>Unwraps the generated registry entry for a model type.</summary>
 public interface ITableBinding
 {
     Table Table { get; }
 
-    object Map(NpgsqlDataReader reader);
+    object Map(DbDataReader reader);
 
     /// <summary>Maps a row whose schema columns start at <paramref name="offset"/> ordinal (schema order).</summary>
-    object MapAt(NpgsqlDataReader reader, int offset);
+    object MapAt(DbDataReader reader, int offset);
 
     /// <summary>Explicit model property name → raw column name, snapshot at construction.</summary>
     IReadOnlyDictionary<string, string> PropertyColumns { get; }
@@ -20,18 +20,18 @@ public interface ITableBinding
 
 /// <summary>
 /// Links a generated model type to its table metadata and row mappers, so
-/// <c>PostgresDb.Select&lt;T&gt;()</c> can resolve T without consumer-side wiring.
+/// <c>ChetahDb.Select&lt;T&gt;()</c> can resolve T without consumer-side wiring.
 /// </summary>
 public sealed class TableBinding<T> : ITableBinding
 {
-    private readonly Func<NpgsqlDataReader, T> _map;
-    private readonly Func<NpgsqlDataReader, int, T> _mapAt;
+    private readonly Func<DbDataReader, T> _map;
+    private readonly Func<DbDataReader, int, T> _mapAt;
     private readonly IReadOnlyDictionary<string, string> _propertyColumns;
 
     public TableBinding(
         Table table,
-        Func<NpgsqlDataReader, T> map,
-        Func<NpgsqlDataReader, int, T> mapAt,
+        Func<DbDataReader, T> map,
+        Func<DbDataReader, int, T> mapAt,
         IReadOnlyDictionary<string, string> propertyColumns)
     {
         ArgumentNullException.ThrowIfNull(table);
@@ -47,11 +47,11 @@ public sealed class TableBinding<T> : ITableBinding
 
     public Table Table { get; }
 
-    internal Func<NpgsqlDataReader, T> Mapper => _map;
+    internal Func<DbDataReader, T> Mapper => _map;
 
-    object ITableBinding.Map(NpgsqlDataReader reader) => _map(reader)!;
+    object ITableBinding.Map(DbDataReader reader) => _map(reader)!;
 
-    object ITableBinding.MapAt(NpgsqlDataReader reader, int offset) => _mapAt(reader, offset)!;
+    object ITableBinding.MapAt(DbDataReader reader, int offset) => _mapAt(reader, offset)!;
 
     public IReadOnlyDictionary<string, string> PropertyColumns => _propertyColumns;
 

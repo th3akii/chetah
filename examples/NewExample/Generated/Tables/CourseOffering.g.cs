@@ -27,7 +27,7 @@ public static class CourseOfferingsTable
             [nameof(CourseOffering.GroupCode)] = "group_code",
         };
 
-    public static CourseOffering Map(global::Npgsql.NpgsqlDataReader reader)
+    public static CourseOffering Map(global::System.Data.Common.DbDataReader reader)
     {
         var professorIdOrdinal = reader.GetOrdinal("professor_id");
 
@@ -40,7 +40,7 @@ public static class CourseOfferingsTable
         );
     }
 
-    public static CourseOffering MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static CourseOffering MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new CourseOffering(
             reader.GetInt64(offset + 0),
@@ -57,6 +57,6 @@ public sealed record CourseOffering(long Id, int CourseId, int SemesterId, int? 
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<CourseOffering> CourseOfferingBinding = new(CourseOfferingsTable.Table, CourseOfferingsTable.Map, CourseOfferingsTable.MapAt, CourseOfferingsTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<CourseOffering> CourseOfferingBinding = new(CourseOfferingsTable.Table, CourseOfferingsTable.Map, CourseOfferingsTable.MapAt, CourseOfferingsTable.PropertyColumns);
 }
 

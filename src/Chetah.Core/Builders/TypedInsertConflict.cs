@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>
 /// The conflict-target half of an INSERT: choose DO NOTHING or DO UPDATE with typed assignments.
@@ -9,13 +9,13 @@ namespace Chetah.Postgres;
 /// </summary>
 public sealed class TypedInsertConflictQuery<T>
 {
-    private readonly PostgresDb _db;
+    private readonly ChetahDb _db;
     private readonly TableBinding<T> _binding;
     private readonly InsertQuery _query;
     private readonly IReadOnlyList<string> _targets;
 
     internal TypedInsertConflictQuery(
-        PostgresDb db,
+        ChetahDb db,
         TableBinding<T> binding,
         InsertQuery query,
         IReadOnlyList<string> targets)

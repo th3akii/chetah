@@ -29,7 +29,7 @@ public static class TestWidgetsTable
             [nameof(TestWidgets.Created)] = "created",
         };
 
-    public static TestWidgets Map(global::Npgsql.NpgsqlDataReader reader)
+    public static TestWidgets Map(global::System.Data.Common.DbDataReader reader)
     {
         var labelOrdinal = reader.GetOrdinal("label");
         var tokenOrdinal = reader.GetOrdinal("token");
@@ -44,7 +44,7 @@ public static class TestWidgetsTable
         );
     }
 
-    public static TestWidgets MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static TestWidgets MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new TestWidgets(
             reader.GetInt32(offset + 0),
@@ -62,6 +62,6 @@ public sealed record TestWidgets(int Id, string? Label, long Quantity, bool Acti
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<TestWidgets> TestWidgetsBinding = new(TestWidgetsTable.Table, TestWidgetsTable.Map, TestWidgetsTable.MapAt, TestWidgetsTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<TestWidgets> TestWidgetsBinding = new(TestWidgetsTable.Table, TestWidgetsTable.Map, TestWidgetsTable.MapAt, TestWidgetsTable.PropertyColumns);
 }
 

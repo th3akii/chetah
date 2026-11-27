@@ -35,7 +35,7 @@ public static class StudentsTable
             [nameof(Student.InvalidReference)] = "invalid_reference",
         };
 
-    public static Student Map(global::Npgsql.NpgsqlDataReader reader)
+    public static Student Map(global::System.Data.Common.DbDataReader reader)
     {
         var enrollmentYearOrdinal = reader.GetOrdinal("enrollment_year");
         var phoneOrdinal = reader.GetOrdinal("phone");
@@ -55,7 +55,7 @@ public static class StudentsTable
         );
     }
 
-    public static Student MapAt(global::Npgsql.NpgsqlDataReader reader, int offset)
+    public static Student MapAt(global::System.Data.Common.DbDataReader reader, int offset)
     {
         return new Student(
             reader.GetInt64(offset + 0),
@@ -76,6 +76,6 @@ public sealed record Student(long Id, int DepartmentId, string IndexNumber, stri
 
 public static partial class ChetahSchema
 {
-    public static readonly global::Chetah.Postgres.TableBinding<Student> StudentBinding = new(StudentsTable.Table, StudentsTable.Map, StudentsTable.MapAt, StudentsTable.PropertyColumns);
+    public static readonly global::Chetah.TableBinding<Student> StudentBinding = new(StudentsTable.Table, StudentsTable.Map, StudentsTable.MapAt, StudentsTable.PropertyColumns);
 }
 

@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace Chetah.Postgres;
+namespace Chetah;
 
 /// <summary>
 /// Frozen-immutable fluent INSERT builder over the registered generated model. Values are read
@@ -11,14 +11,14 @@ namespace Chetah.Postgres;
 /// </summary>
 public sealed class TypedInsertQuery<T>
 {
-    private readonly PostgresDb _db;
+    private readonly ChetahDb _db;
     private readonly TableBinding<T> _binding;
     private readonly InsertQuery _query;
 
-    internal TypedInsertQuery(PostgresDb db, TableBinding<T> binding)
+    internal TypedInsertQuery(ChetahDb db, TableBinding<T> binding)
         : this(db, binding, new InsertQuery(binding.Table)) { }
 
-    internal TypedInsertQuery(PostgresDb db, TableBinding<T> binding, InsertQuery query)
+    internal TypedInsertQuery(ChetahDb db, TableBinding<T> binding, InsertQuery query)
     {
         _db = db;
         _binding = binding;
@@ -71,7 +71,7 @@ public sealed class TypedInsertQuery<T>
         return With(_query with { Rows = [], IsDefaultValues = true });
     }
 
-    public CompiledQuery Compile() => PostgresInsertCompiler.Compile(_query);
+    public CompiledQuery Compile() => _db.Compiler.Compile(_query);
 
     /// <summary>ON CONFLICT DO NOTHING without a target (any unique violation is ignored).</summary>
     public TypedInsertQuery<T> OnConflictDoNothing()

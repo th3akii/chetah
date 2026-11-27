@@ -11,7 +11,7 @@ public static partial class ChetahSchema
 {
     static ChetahSchema()
     {
-        Bindings = new global::System.Collections.Generic.Dictionary<global::System.Type, global::Chetah.Postgres.ITableBinding>
+        Bindings = new global::System.Collections.Generic.Dictionary<global::System.Type, global::Chetah.ITableBinding>
         {
             [typeof(TestWidgets)] = TestWidgetsBinding,
             [typeof(Stage2User)] = Stage2UserBinding,
@@ -22,6 +22,6 @@ public static partial class ChetahSchema
         };
     }
 
-    public static readonly global::System.Collections.Generic.IReadOnlyDictionary<global::System.Type, global::Chetah.Postgres.ITableBinding> Bindings;
+    public static readonly global::System.Collections.Generic.IReadOnlyDictionary<global::System.Type, global::Chetah.ITableBinding> Bindings;
 }
 
