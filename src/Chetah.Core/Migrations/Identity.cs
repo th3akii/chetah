@@ -5,7 +5,7 @@ namespace Chetah.Db;
 /// <summary>One row of the identity registry (provider storage lives in the provider): an identity
 /// that was handed out and may since have been dropped. Dropped rows stay as tombstones so an id is
 /// never reissued to a different object. For a column, the default pair records what the schema file
-/// asked for and what the database ended up holding: PostgreSQL rewrites some expressions
+/// asked for and what the database ended up holding: a provider rewrites some expressions
 /// (<c>1 + 1</c> stays, <c>pg_catalog.now()</c> becomes <c>now()</c>), and comparing only text would
 /// regenerate the same migration forever.</summary>
 internal sealed record IdentityRow(

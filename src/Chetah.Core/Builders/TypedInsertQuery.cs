@@ -154,7 +154,7 @@ internal static class InsertValues
                 throw new ArgumentException(
                     $"Property '{property.Name}' on {typeof(T).Name} is not publicly readable.");
 
-            var column = ResolveColumn(binding, property.Name);
+            var column = InsertColumn.ResolveProperty(binding, property.Name);
             var value = property.GetValue(values);
 
             if (!cells.TryAdd(column.Name, CreateValue(column, property.PropertyType, value)))
@@ -163,18 +163,6 @@ internal static class InsertValues
         }
 
         return new InsertRow(cells);
-    }
-
-    private static Column ResolveColumn(ITableBinding binding, string propertyOrColumn)
-    {
-        var name = binding.PropertyColumns.TryGetValue(propertyOrColumn, out var mapped)
-            ? mapped
-            : propertyOrColumn;
-
-        return binding.Table.Columns.FirstOrDefault(
-                   column => string.Equals(column.Name, name, StringComparison.Ordinal))
-               ?? throw new ArgumentException(
-                   $"'{propertyOrColumn}' is not a column of table '{binding.Table.Name}' and does not map to one.");
     }
 
     private static SqlExpression CreateValue(Column column, Type declaredType, object? value) =>

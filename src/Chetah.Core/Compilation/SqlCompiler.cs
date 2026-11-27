@@ -645,12 +645,12 @@ public abstract partial class SqlCompiler : ISqlCompiler
 
                 case SqlIn inOp:
                     ValidateTree(inOp.Input);
-                    if (!ScalarTypes.Contains(UnwrapNullable(inOp.Input.ClrType)))
+                    if (!ScalarTypes.Contains(Unwrap(inOp.Input.ClrType)))
                         throw new InvalidOperationException(
                             $"IN membership requires a supported scalar input, found {inOp.Input.ClrType?.Name}.");
                     foreach (var member in inOp.Values)
                     {
-                        if (UnwrapNullable(member.ClrType) != UnwrapNullable(inOp.Input.ClrType))
+                        if (Unwrap(member.ClrType) != Unwrap(inOp.Input.ClrType))
                             throw new InvalidOperationException(
                                 $"IN member type {member.ClrType.Name} differs from the input type {inOp.Input.ClrType?.Name}.");
                         ValidateValue(member);
@@ -693,20 +693,20 @@ public abstract partial class SqlCompiler : ISqlCompiler
                 case SqlBinaryOperator.Subtract:
                 case SqlBinaryOperator.Multiply:
                 case SqlBinaryOperator.Divide:
-                    if (UnwrapNullable(left.ClrType) != UnwrapNullable(right.ClrType))
+                    if (Unwrap(left.ClrType) != Unwrap(right.ClrType))
                         throw new InvalidOperationException(
                             $"Arithmetic operand types differ ({left.ClrType?.Name} vs {right.ClrType?.Name}); insert an explicit SqlCast first.");
-                    if (UnwrapNullable(binary.ClrType) != UnwrapNullable(left.ClrType))
+                    if (Unwrap(binary.ClrType) != Unwrap(left.ClrType))
                         throw new InvalidOperationException(
                             $"Arithmetic result type {binary.ClrType?.Name} differs from its operands ({left.ClrType?.Name}).");
-                    if (!NumericTypes.Contains(UnwrapNullable(binary.ClrType)))
+                    if (!NumericTypes.Contains(Unwrap(binary.ClrType)))
                         throw new InvalidOperationException(
                             $"Arithmetic on {binary.ClrType?.Name} is unsupported; only int, long and decimal are.");
                     break;
 
                 case SqlBinaryOperator.Coalesce:
-                    if (UnwrapNullable(left.ClrType) != UnwrapNullable(right.ClrType)
-                        || UnwrapNullable(binary.ClrType) != UnwrapNullable(left.ClrType))
+                    if (Unwrap(left.ClrType) != Unwrap(right.ClrType)
+                        || Unwrap(binary.ClrType) != Unwrap(left.ClrType))
                         throw new InvalidOperationException(
                             $"COALESCE must share one type (node {binary.ClrType?.Name}, operands {left.ClrType?.Name}/{right.ClrType?.Name}).");
                     break;
@@ -723,8 +723,8 @@ public abstract partial class SqlCompiler : ISqlCompiler
         /// </summary>
         private void ValidateComparableOperands(SqlExpression left, SqlExpression right)
         {
-            var leftKind = UnwrapNullable(left.ClrType);
-            var rightKind = UnwrapNullable(right.ClrType);
+            var leftKind = Unwrap(left.ClrType);
+            var rightKind = Unwrap(right.ClrType);
             if (!ScalarTypes.Contains(leftKind) || !ScalarTypes.Contains(rightKind))
                 throw new InvalidOperationException(
                     $"Comparison operand type {(!ScalarTypes.Contains(leftKind) ? left.ClrType?.Name : right.ClrType?.Name)} is unsupported.");
@@ -748,8 +748,8 @@ public abstract partial class SqlCompiler : ISqlCompiler
             }
             else if (unary.Operator is SqlUnaryOperator.Negate)
             {
-                if (UnwrapNullable(unary.ClrType) != UnwrapNullable(unary.Operand.ClrType)
-                    || !NumericTypes.Contains(UnwrapNullable(unary.ClrType)))
+                if (Unwrap(unary.ClrType) != Unwrap(unary.Operand.ClrType)
+                    || !NumericTypes.Contains(Unwrap(unary.ClrType)))
                     throw new InvalidOperationException(
                         $"Negation requires matching numeric operand and result types ({unary.ClrType?.Name} vs {unary.Operand.ClrType?.Name}).");
             }
@@ -759,8 +759,8 @@ public abstract partial class SqlCompiler : ISqlCompiler
 
         private void ValidateCast(SqlCast cast)
         {
-            var target = UnwrapNullable(cast.ClrType);
-            var source = UnwrapNullable(cast.Operand.ClrType);
+            var target = Unwrap(cast.ClrType);
+            var source = Unwrap(cast.Operand.ClrType);
             if (target == source)
             {
                 // Pure nullability unwrap (nullable .Value) — legal for every scalar kind and
@@ -780,8 +780,8 @@ public abstract partial class SqlCompiler : ISqlCompiler
         {
             if (caseExpr.Test.ClrType != typeof(bool))
                 throw new ArgumentException("CASE tests must yield bool.");
-            if (UnwrapNullable(caseExpr.IfTrue.ClrType) != UnwrapNullable(caseExpr.ClrType)
-                || UnwrapNullable(caseExpr.IfFalse.ClrType) != UnwrapNullable(caseExpr.ClrType))
+            if (Unwrap(caseExpr.IfTrue.ClrType) != Unwrap(caseExpr.ClrType)
+                || Unwrap(caseExpr.IfFalse.ClrType) != Unwrap(caseExpr.ClrType))
                 throw new InvalidOperationException(
                     $"CASE branches must share the result type (node {caseExpr.ClrType?.Name}, branches {caseExpr.IfTrue.ClrType?.Name}/{caseExpr.IfFalse.ClrType?.Name}).");
         }
@@ -793,10 +793,10 @@ public abstract partial class SqlCompiler : ISqlCompiler
                 case AggregateKind.Count:
                     if (aggregate.CanBeNull)
                         throw new ArgumentException("COUNT cannot yield SQL NULL.");
-                    if (UnwrapNullable(aggregate.ClrType) != typeof(long))
+                    if (Unwrap(aggregate.ClrType) != typeof(long))
                         throw new ArgumentException("COUNT results map to non-nullable long.");
                     if (aggregate.Argument is { } countArgument
-                        && !ScalarTypes.Contains(UnwrapNullable(countArgument.ClrType)))
+                        && !ScalarTypes.Contains(Unwrap(countArgument.ClrType)))
                         throw new InvalidOperationException(
                             $"COUNT argument type {countArgument.ClrType.Name} is unsupported.");
                     return;
@@ -807,11 +807,11 @@ public abstract partial class SqlCompiler : ISqlCompiler
                     if (aggregate.Argument is not { } sumArgument)
                         throw new InvalidOperationException("SUM requires an argument.");
                     RequireAggregateArgument(sumArgument, typeof(int), typeof(long));
-                    if (UnwrapNullable(sumArgument.ClrType) == typeof(int)
-                        && UnwrapNullable(aggregate.ClrType) != typeof(long))
+                    if (Unwrap(sumArgument.ClrType) == typeof(int)
+                        && Unwrap(aggregate.ClrType) != typeof(long))
                         throw new InvalidOperationException("SUM(integer) results map to (nullable) long.");
-                    if (UnwrapNullable(sumArgument.ClrType) == typeof(long)
-                        && UnwrapNullable(aggregate.ClrType) != typeof(decimal))
+                    if (Unwrap(sumArgument.ClrType) == typeof(long)
+                        && Unwrap(aggregate.ClrType) != typeof(decimal))
                         throw new InvalidOperationException("SUM(bigint) results map to (nullable) decimal.");
                     return;
 
@@ -821,7 +821,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
                     if (aggregate.Argument is not { } averageArgument)
                         throw new InvalidOperationException("AVG requires an argument.");
                     RequireAggregateArgument(averageArgument, typeof(int), typeof(long));
-                    if (UnwrapNullable(aggregate.ClrType) != typeof(decimal))
+                    if (Unwrap(aggregate.ClrType) != typeof(decimal))
                         throw new InvalidOperationException("AVG(integer/bigint) results map to (nullable) decimal.");
                     return;
 
@@ -842,7 +842,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
 
         private void RequireAggregateArgument(SqlExpression argument, params Type[] allowed)
         {
-            if (!allowed.Contains(UnwrapNullable(argument.ClrType)))
+            if (!allowed.Contains(Unwrap(argument.ClrType)))
                 throw new InvalidOperationException(
                     $"Aggregate argument type {argument.ClrType?.Name} is unsupported; allowed: {string.Join(", ", allowed.Select(t => t.Name))}.");
         }
@@ -857,8 +857,8 @@ public abstract partial class SqlCompiler : ISqlCompiler
 
             // Core is public and manually constructible: a node that misdeclares its CLR type would
             // pass every later type check while rendering a column of a different SQL type.
-            if (UnwrapNullable(declared.ClrType) != typeof(object)
-                && UnwrapNullable(declared.ClrType) != UnwrapNullable(column.ClrType))
+            if (Unwrap(declared.ClrType) != typeof(object)
+                && Unwrap(declared.ClrType) != Unwrap(column.ClrType))
                 throw new InvalidOperationException(
                     $"Column '{column.Name}' of table '{table.Name}' is declared as {declared.ClrType.Name}, "
                     + $"but the expression uses it as {column.ClrType.Name}.");
@@ -866,7 +866,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
 
         private void ValidateValue(SqlValue value)
         {
-            var underlying = UnwrapNullable(value.ClrType);
+            var underlying = Unwrap(value.ClrType);
             if (!ScalarTypes.Contains(underlying))
                 throw new InvalidOperationException(
                     $"Parameter value type {value.ClrType.Name} is unsupported; extended types are a later milestone.");
@@ -887,8 +887,6 @@ public abstract partial class SqlCompiler : ISqlCompiler
             DateTime when underlying == typeof(DateTime) => true,
             _ => false,
         };
-
-        private static Type UnwrapNullable(Type type) => Nullable.GetUnderlyingType(type) ?? type;
 
         // ---------- statement rendering ----------
 
@@ -1098,9 +1096,9 @@ public abstract partial class SqlCompiler : ISqlCompiler
         private static object? NormalizeValue(SqlValue value) => value.Value switch
         {
             null => null,
-            int number when UnwrapNullable(value.ClrType) == typeof(long) => (long)number,
-            int number when UnwrapNullable(value.ClrType) == typeof(decimal) => (decimal)number,
-            long number when UnwrapNullable(value.ClrType) == typeof(decimal) => (decimal)number,
+            int number when Unwrap(value.ClrType) == typeof(long) => (long)number,
+            int number when Unwrap(value.ClrType) == typeof(decimal) => (decimal)number,
+            long number when Unwrap(value.ClrType) == typeof(decimal) => (decimal)number,
             _ => value.Value,
         };
 
@@ -1176,7 +1174,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
             + $"{RenderChildValueOf(node.Right, target ?? ValueColumn(node.Left))})";
 
         private static bool IsNullabilityUnwrap(SqlCast cast) =>
-            UnwrapNullable(cast.ClrType) == UnwrapNullable(cast.Operand.ClrType);
+            Unwrap(cast.ClrType) == Unwrap(cast.Operand.ClrType);
 
         /// <summary>
         /// Renders an expression whose result is a value of <paramref name="target"/>: values that
@@ -1233,7 +1231,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
             if (IsNullabilityUnwrap(node))
                 return RenderChild(node.Operand);
 
-            return $"CAST({RenderChild(node.Operand)} AS {_compiler.CastTypeName(UnwrapNullable(node.ClrType))})";
+            return $"CAST({RenderChild(node.Operand)} AS {_compiler.CastTypeName(Unwrap(node.ClrType))})";
         }
 
         private string RenderAggregate(SqlAggregate aggregate) =>
@@ -1287,8 +1285,8 @@ public abstract partial class SqlCompiler : ISqlCompiler
         /// </summary>
         private string RenderEquality(SqlBinary node, bool negated)
         {
-            var leftNull = IsKnownNull(node.Left);
-            var rightNull = IsKnownNull(node.Right);
+            var leftNull = IsNullValue(node.Left);
+            var rightNull = IsNullValue(node.Right);
             var not = negated ? " NOT" : "";
             if (leftNull && rightNull)
                 return Literal(!negated);
@@ -1312,7 +1310,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
         /// </summary>
         private string RenderRelational(SqlBinary node, string symbol)
         {
-            if (IsKnownNull(node.Left) || IsKnownNull(node.Right))
+            if (IsNullValue(node.Left) || IsNullValue(node.Right))
                 return node.CanBeNull ? "NULL" : Literal(false);
 
             var left = RenderComparisonOperand(node.Left, node.Right);
@@ -1322,9 +1320,6 @@ public abstract partial class SqlCompiler : ISqlCompiler
                 return $"({comparison}) IS TRUE";
             return comparison;
         }
-
-        private static bool IsKnownNull(SqlExpression expression) =>
-            expression is SqlValue { Value: null };
 
         private static bool ContainsAggregate(SqlExpression expression)
         {

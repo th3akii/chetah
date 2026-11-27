@@ -1,6 +1,6 @@
 ﻿namespace Chetah;
 
-/// <summary>How PostgreSQL produces a column's value when the caller does not supply one.</summary>
+/// <summary>How the database produces a column's value when the caller does not supply one.</summary>
 public enum ColumnGeneration
 {
     /// <summary>An ordinary column. Omission is only legal when the column is nullable or has a default.</summary>
@@ -18,7 +18,7 @@ public record Column(string Name, Type ClrType)
 {
     public Column(string name) : this(name, typeof(object)) { }
 
-    /// <summary>Whether the column accepts NULL. PostgreSQL's default is nullable.</summary>
+    /// <summary>Whether the column accepts NULL. The default is nullable.</summary>
     public bool IsNullable { get; init; } = true;
 
     /// <summary>Whether the column has a default expression (including identity).</summary>
@@ -27,7 +27,7 @@ public record Column(string Name, Type ClrType)
     public ColumnGeneration Generation { get; init; }
 
     /// <summary>
-    /// The column's PostgreSQL type as declared, in canonical form and including modifiers
+    /// The column's declared SQL type, in canonical form and including modifiers
     /// (<c>timestamptz</c>, <c>timestamp(3)</c>, <c>varchar(100)</c>); null when the metadata was
     /// built by hand and the type is unknown. Parameter binding uses it to choose the provider type
     /// a value is written as.

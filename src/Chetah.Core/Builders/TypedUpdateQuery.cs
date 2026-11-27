@@ -52,7 +52,7 @@ public sealed class TypedUpdateQuery<T>
         return Assign(target, Translator(value).Scalar(value.Body));
     }
 
-    /// <summary>SET column = DEFAULT, letting PostgreSQL use the column's own default expression.</summary>
+    /// <summary>SET column = DEFAULT, letting the database use the column's own default expression.</summary>
     public TypedUpdateQuery<T> SetDefault<TValue>(Expression<Func<T, TValue>> column)
     {
         var target = ResolveTarget(column);

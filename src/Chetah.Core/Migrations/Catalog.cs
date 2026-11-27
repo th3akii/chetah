@@ -25,7 +25,7 @@ internal sealed record TableState(string Name, IReadOnlyList<ColumnState> Column
 }
 
 /// <summary>A constraint or index the schema file does not express. Identified only so a plan can
-/// refuse to remove it: PostgreSQL drops attached objects silently when their column or table goes.</summary>
+/// refuse to remove it: a database drops attached objects silently when their column or table goes.</summary>
 internal sealed record ForeignObject(string Table, string? Column, string Kind, string Name);
 
 /// <summary>A relation the schema file cannot describe either way: a partitioned table

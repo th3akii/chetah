@@ -141,7 +141,7 @@ internal static class InsertColumn
         }
     }
 
-    private static Column ResolveProperty<T>(TableBinding<T> binding, string propertyName)
+    internal static Column ResolveProperty(ITableBinding binding, string propertyName)
     {
         var columnName = binding.PropertyColumns.TryGetValue(propertyName, out var mapped)
             ? mapped

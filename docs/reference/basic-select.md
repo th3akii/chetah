@@ -55,7 +55,7 @@ var query = users.SelectAll();
 ```
 
 ```csharp
-// src/Chetah.Core/Table.cs
+// src/Chetah.Core/Query/Table.cs
 public Table(string name, params string[] columnNames)
 {
     // guarded: table name and every column name must be non-empty
@@ -149,7 +149,7 @@ ordering outside the group keys) is rejected by the count as well.
 ## Step 3 — execute
 
 ```csharp
-// src/Chetah.Core/ChetahDb.cs
+// src/Chetah.Core/Execution/ChetahDb.cs
 public Task<IReadOnlyList<T>> QueryAsync<T>(
     SelectQuery query,
     Func<DbDataReader, T> map,
