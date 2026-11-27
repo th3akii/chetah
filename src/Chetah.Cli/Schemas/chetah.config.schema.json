@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chetah.dev/schema/chetah-config.json",
+  "title": "Chetah project configuration",
+  "description": "Settings for `chetah`, stored in chetah/chetah.json next to the project's schema. The connection string is never stored here: connectionEnv names the environment variable (or .env entry) that holds it.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Relative path of the bundled configuration schema, so editors offer completion and validation."
+    },
+    "provider": {
+      "enum": ["postgres", "sqlite"],
+      "description": "Database provider. Omit it to infer the provider from the connection string."
+    },
+    "connectionEnv": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^=\\s]+$",
+      "default": "CHETAH_CONNECTION_STRING",
+      "description": "Name of the environment variable that holds the connection string. A .env file at the project root is loaded first; real environment variables win."
+    },
+    "schema": {
+      "type": "string",
+      "minLength": 1,
+      "default": "schema.json",
+      "description": "Schema file, relative to this file's directory."
+    },
+    "migrations": {
+      "type": "string",
+      "minLength": 1,
+      "default": "migrations",
+      "description": "Migrations directory, relative to this file's directory."
+    },
+    "generate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Settings for `chetah generate`.",
+      "properties": {
+        "out": {
+          "type": "string",
+          "minLength": 1,
+          "default": "Generated",
+          "description": "Output directory for the generated models, relative to this file's directory."
+        },
+        "namespace": {
+          "type": "string",
+          "minLength": 1,
+          "default": "Chetah.Generated",
+          "description": "C# namespace of the generated types.",
+          "pattern": "^[\\p{L}_][\\p{L}\\p{Nd}_]*(\\.[\\p{L}_][\\p{L}\\p{Nd}_]*)*$"
+        },
+        "layout": {
+          "enum": ["split", "single"],
+          "default": "split",
+          "description": "split: one file per table and enum plus a small registry; single: every type in one file."
+        }
+      }
+    }
+  }
+}

@@ -189,7 +189,7 @@ public class AuditCodeGenTests
 
     private static Json.Schema.JsonSchema JsonSchemaContract()
     {
-        var path = Path.Combine(RepositoryRoot(), "chetah.schema.json");
+        var path = Path.Combine(RepositoryRoot(), "schemas", "postgres.schema.json");
         return Json.Schema.JsonSchema.FromText(File.ReadAllText(path));
     }
 

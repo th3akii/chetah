@@ -62,9 +62,11 @@ public sealed class TuiAppTests
         var exit = await TuiApp.RunAsync(console, CancellationToken.None);
 
         Assert.Equal(ExitCodes.Ok, exit);
-        var project = ChetahProject.Load(System.IO.Path.Combine(directory.Path, "chetah.json"));
+        var folder = System.IO.Path.Combine(directory.Path, ChetahProject.FolderName);
+        var project = ChetahProject.Load(System.IO.Path.Combine(folder, ChetahProject.FileName));
         Assert.Equal("Chetah.Generated", project.Get("generate.namespace"));
         Assert.True(File.Exists(project.SchemaPath()));
+        Assert.True(File.Exists(System.IO.Path.Combine(folder, ChetahProject.SchemaSchemaFileName)));
     }
 
     [Fact]
@@ -75,16 +77,17 @@ public sealed class TuiAppTests
         var console = new TestConsole().Interactive();
 
         Select(console, 4); // Configure project
-        Select(console, 4); // generate.namespace
+        Select(console, 5); // generate.namespace (provider, schema, migrations, connectionEnv, generate.out, …)
         console.Input.PushTextWithEnter("1bad");
         console.Input.PushTextWithEnter("My.Models");
-        Select(console, 6); // Back
+        Select(console, 7); // Back
         Select(console, 5); // Exit
 
         var exit = await TuiApp.RunAsync(console, CancellationToken.None);
 
         Assert.Equal(ExitCodes.Ok, exit);
-        Assert.Equal("My.Models", ChetahProject.Load(System.IO.Path.Combine(directory.Path, "chetah.json")).Get("generate.namespace"));
+        Assert.Equal("My.Models", ChetahProject.Load(System.IO.Path.Combine(
+            directory.Path, ChetahProject.FolderName, ChetahProject.FileName)).Get("generate.namespace"));
     }
 
     [Fact]

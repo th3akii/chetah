@@ -1,5 +1,5 @@
 {
-  "$schema": "../../chetah.schema.json",
+  "$schema": "../../schemas/postgres.schema.json",
   "tables": {
     "departments": {
       "$id": 1,

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Chetah.Cli.Commands;
 
 namespace Chetah.CodeGen.Tests;
 
@@ -278,29 +279,27 @@ public class CodeGenCliTests
     [Fact]
     public async Task InvalidArgumentsProduceActionableErrors()
     {
-        AssertBad(await Run(), "--schema");
-        AssertBad(await Run("--schema"), "requires a value");
-        AssertBad(await Run("--schema", "a.json", "--out"), "requires a value");
-        AssertBad(await Run("--schema", "a.json", "--layout", "diagonal"), "split");
-        AssertBad(await Run("--schema", "a.json", "--namespace", "1Company"), "Invalid namespace");
-        AssertBad(await Run("--schema", "a.json", "--namespace", "class"), "keyword");
-        AssertBad(await Run("--schema", "a.json", "--namespace", "A..B"), "Invalid namespace");
-        AssertBad(await Run("--wat"), "Unknown argument");
-
         using var temp = new TempDirectory();
-        AssertBad(await Run("--schema", temp.Combine("missing.json")), "not found");
-        AssertBad(await Run("--schema", temp.Path), "is a directory");
-
         var schema = temp.Write("schema.json", MultiSchema);
         var outputFile = temp.Write("out.txt", "not a directory");
+
+        AssertBad(await Run("--schema", temp.Combine("missing.json")), "not found");
+        AssertBad(await Run("--schema", temp.Path), "is a directory");
         AssertBad(await Run("--schema", schema, "--out", outputFile), "not a directory");
+        AssertBad(await Run("--schema", schema, "--namespace", "1Company"), "Invalid namespace");
+        AssertBad(await Run("--schema", schema, "--namespace", "class"), "keyword");
+        AssertBad(await Run("--schema", schema, "--namespace", "A..B"), "Invalid namespace");
+        AssertBad(await Run("--schema", schema, "--layout", "diagonal"), "split");
+
+        var unknown = await Run("--not-an-option");
+        Assert.Equal(2, unknown.Exit);
+        Assert.NotEmpty(unknown.Error);
 
         var help = await Run("--help");
         Assert.Equal(0, help.Exit);
-        Assert.Contains("--schema <path>", help.Output, StringComparison.Ordinal);
-        Assert.Contains("--layout split|single", help.Output, StringComparison.Ordinal);
-        Assert.Contains("--out <directory>", help.Output, StringComparison.Ordinal);
-        Assert.Contains("--namespace <name>", help.Output, StringComparison.Ordinal);
+        foreach (var option in new[] { "--schema", "--out", "--namespace", "--layout" })
+            Assert.Contains(option, help.Output, StringComparison.Ordinal);
+        Assert.Contains("split|single", help.Output, StringComparison.Ordinal);
 
         static void AssertBad((int Exit, string Output, string Error) result, string fragment)
         {
@@ -367,11 +366,12 @@ public class CodeGenCliTests
         Assert.True(process.ExitCode == 0, $"{standardOutput}\n{standardError}");
     }
 
+    /// <summary>The generator has one front end now: <c>chetah generate</c>.</summary>
     private static async Task<(int Exit, string Output, string Error)> Run(params string[] args)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exit = await CodeGenCli.RunAsync(args, output, error);
+        var exit = await CliApp.RunAsync(["generate", .. args], output, error, interactive: false, CancellationToken.None);
         return (exit, output.ToString(), error.ToString());
     }
 

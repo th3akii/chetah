@@ -23,16 +23,18 @@ public sealed class SqliteCliTests : IDisposable
         new(command, _workspace.SchemaPath, _workspace.MigrationsDirectory, connection ?? _workspace.ConnectionString, check);
 
     [Theory]
-    [InlineData("Data Source=app.db", true)]
-    [InlineData("data source=:memory:", true)]
-    [InlineData("Filename=/tmp/x.db;Mode=ReadWriteCreate", true)]
-    [InlineData("/tmp/x.sqlite", true)]
-    [InlineData("app.db", true)]
-    [InlineData("Host=localhost;Database=app;Username=u", false)]
-    [InlineData("Server=localhost;Database=app.db", false)]
-    [InlineData("postgres://u@localhost/app", false)]
-    public void Chooses_the_provider_from_the_connection_string(string connection, bool sqlite) =>
-        Assert.Equal(sqlite, MigrationService.LooksLikeSqlite(connection));
+    [InlineData("Data Source=app.db", "sqlite")]
+    [InlineData("data source=:memory:", "sqlite")]
+    [InlineData("Filename=/tmp/x.db;Mode=ReadWriteCreate", "sqlite")]
+    [InlineData("/tmp/x.sqlite", "sqlite")]
+    [InlineData("app.db", "sqlite")]
+    [InlineData("Host=localhost;Database=app;Username=u", "postgres")]
+    [InlineData("Server=localhost;Database=app.db", "postgres")]
+    [InlineData("postgres://u@localhost/app", "postgres")]
+    [InlineData("postgresql://u@localhost/app", "postgres")]
+    [InlineData("mystery", null)]
+    public void Chooses_the_provider_from_the_connection_string(string connection, string? provider) =>
+        Assert.Equal(provider, MigrationService.InferProvider(connection));
 
     [Fact]
     public async Task Service_diffs_applies_and_confirms_against_a_sqlite_file()
@@ -88,9 +90,9 @@ public sealed class SqliteCliTests : IDisposable
         _workspace.Schema(Schema);
         string[] common = ["--schema", _workspace.SchemaPath, "--migrations", _workspace.MigrationsDirectory, "--connection", _workspace.ConnectionString];
 
-        Assert.Equal(ExitCodes.ChangesPending, await RunAsync(["diff", "--check", .. common]));
-        Assert.Equal(ExitCodes.Ok, await RunAsync(["apply", .. common]));
-        Assert.Equal(ExitCodes.Ok, await RunAsync(["diff", "--check", .. common]));
+        Assert.Equal(ExitCodes.ChangesPending, await RunAsync(["migrate", "diff", "--check", .. common]));
+        Assert.Equal(ExitCodes.Ok, await RunAsync(["migrate", "apply", .. common]));
+        Assert.Equal(ExitCodes.Ok, await RunAsync(["migrate", "diff", "--check", .. common]));
         Assert.Equal(["users"], _workspace.Tables());
         Assert.Equal(1, _workspace.Scalar<long>("SELECT count(*) FROM __chetah_migrations"));
     }

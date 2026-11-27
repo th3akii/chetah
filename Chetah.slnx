@@ -6,8 +6,6 @@
     <Project Path="src/Chetah.Core/Chetah.Core.csproj" />
     <Project Path="src/Chetah.Postgres/Chetah.Postgres.csproj" />
     <Project Path="src/Chetah.Sqlite/Chetah.Sqlite.csproj" />
-    <Project Path="src/Chetah.CodeGen/Chetah.CodeGen.csproj" />
-    <Project Path="src/Chetah.Db/Chetah.Db.csproj" />
     <Project Path="src/Chetah.Cli/Chetah.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -55,8 +55,8 @@ internal static class CliApp
 
         private readonly Option<string> _config = new("--config")
         {
-            Description = "Path to chetah.json (or its directory). Default: chetah.json in the current directory; "
-                + "paths inside it are relative to the file.",
+            Description = "Path to chetah.json (or its directory). Default: chetah/chetah.json in the current "
+                + "directory or a parent, else ./chetah.json. Paths inside it are relative to the file.",
             HelpName = "path",
             Recursive = true,
         };
@@ -124,19 +124,28 @@ internal static class CliApp
         {
             var root = new RootCommand(
                 """
-                Chetah: PostgreSQL schema migrations and typed model generation, configured by chetah.json.
-                Run 'chetah' without arguments in a terminal to open the interactive interface.
+                Chetah: PostgreSQL and SQLite schema migrations and typed model generation, configured by
+                chetah/chetah.json. Run 'chetah' without arguments in a terminal to open the interactive interface.
+
+                Project: 'chetah init' creates chetah/ with chetah.json, a starter schema.json and the bundled
+                JSON Schema for the chosen provider (chetah.schema.json) plus the configuration schema, so an
+                editor validates schema.json while you type. chetah/chetah.json is found in the current
+                directory or a parent; a chetah.json in the current directory still works. Paths inside it are
+                relative to its directory.
 
                 Connection: the connection string is never stored. It comes from --connection, else from the
-                environment variable named by connectionEnv in chetah.json (default CHETAH_CONNECTION_STRING).
+                environment variable named by connectionEnv (default CHETAH_CONNECTION_STRING), after loading a
+                .env file at the project root (real environment variables win). The provider comes from
+                "provider" in the configuration or --provider, and is otherwise inferred from the connection
+                string.
 
                 Safety: runs without a terminal (redirected, CI, --json, --no-input) never prompt and refuse by
-                default. --allow-destructive accepts destructive statements, 'repair' needs --yes, and a
-                migration that previously failed is replayed only with 'apply --retry-failed'. In a terminal
-                you are asked instead; a flag that is set answers its question without asking.
+                default. --allow-destructive accepts destructive statements, 'migrate repair' needs --yes, and a
+                migration that previously failed is replayed only with 'migrate apply --retry-failed'. In a
+                terminal you are asked instead; a flag that is set answers its question without asking.
 
                 Exit codes: 0 success, 1 failed or refused, 2 usage or configuration error,
-                3 'diff --check' found pending changes, 130 canceled.
+                3 'migrate diff --check' found pending changes, 130 canceled.
                 """)
             {
                 _json,
@@ -144,9 +153,7 @@ internal static class CliApp
                 _noInput,
                 InitCommand(),
                 ConfigCommand(),
-                MigrateCommand(MigrationCommand.Diff),
-                MigrateCommand(MigrationCommand.Apply),
-                MigrateCommand(MigrationCommand.Repair),
+                MigrateCommand(),
                 GenerateCommand(),
             };
             SetGroupAction(root);
@@ -158,7 +165,7 @@ internal static class CliApp
             var defaults = new ChetahConfig();
             var dir = new Option<string>("--dir")
             {
-                Description = "Directory to create chetah.json in. Default: the current directory.",
+                Description = "Directory to create the chetah folder in. Default: the current directory.",
                 HelpName = "path",
                 DefaultValueFactory = _ => ".",
             };
@@ -188,14 +195,21 @@ internal static class CliApp
                 HelpName = "ns",
             };
             var layout = LayoutOption($"File layout of generated models. Default: {defaults.Generate.Layout}.");
+            var provider = new Option<string>("--provider")
+            {
+                Description = "Database provider the starter schema targets: 'postgres' or 'sqlite'. "
+                    + "Default: keep an existing project's provider, else postgres.",
+                HelpName = "postgres|sqlite",
+            };
             var force = new Option<bool>("--force") { Description = "Overwrite an existing chetah.json." };
 
             var command = new Command(
                 "init",
-                "Create chetah.json, plus a starter schema file when the configured one does not exist. "
-                + "Refuses (exit 2) when chetah.json exists, unless --force.")
+                "Create chetah/chetah.json and a starter schema when missing, and write (or refresh) the bundled "
+                + "JSON Schema for the provider plus the configuration schema. Existing chetah.json and schema file "
+                + "are kept, unless --force overwrites chetah.json.")
             {
-                dir, schema, migrations, connectionEnv, outDir, @namespace, layout, force,
+                dir, schema, migrations, connectionEnv, outDir, @namespace, layout, provider, force,
             };
 
             SetAction(command, (parse, console, _) =>
@@ -208,14 +222,14 @@ internal static class CliApp
                 config.Generate.Namespace = parse.GetValue(@namespace) ?? config.Generate.Namespace;
                 config.Generate.Layout = parse.GetValue(layout) ?? config.Generate.Layout;
 
-                var created = ChetahProject.Init(parse.GetValue(dir)!, config, parse.GetValue(force));
+                var result = ChetahProject.Init(parse.GetValue(dir)!, config, parse.GetValue(force), parse.GetValue(provider));
                 if (console is not null)
                 {
-                    foreach (var path in created)
+                    foreach (var path in result.Created)
                         output.WriteLine($"Created {path}");
                 }
 
-                return Task.FromResult(Outcome.Ok(new { configPath = created[0], created }));
+                return Task.FromResult(Outcome.Ok(new { configPath = result.ConfigPath, created = result.Created }));
             });
             return command;
         }
@@ -232,7 +246,7 @@ internal static class CliApp
                 if (console is not null)
                 {
                     foreach (var (key, value) in values)
-                        output.WriteLine($"{key} = {value}");
+                        output.WriteLine($"{key} = {(value.Length == 0 ? "(inferred)" : value)}");
                     if (!project.Exists)
                         output.WriteLine($"({project.ConfigPath} does not exist: these are the defaults.)");
                 }
@@ -274,7 +288,31 @@ internal static class CliApp
             return config;
         }
 
-        private Command MigrateCommand(MigrationCommand kind)
+        private Command MigrateCommand()
+        {
+            var migrate = new Command(
+                "migrate",
+                "Diff, apply or repair migrations. Running 'chetah migrate' alone does what 'migrate diff' does, "
+                + "then shows the subcommands.")
+            {
+                MigrationSubcommand(MigrationCommand.Diff),
+                MigrationSubcommand(MigrationCommand.Apply),
+                MigrationSubcommand(MigrationCommand.Repair),
+            };
+
+            // Bare `migrate` = `migrate diff` plus this help. --json gets only the diff envelope, so
+            // stdout stays one JSON object.
+            migrate.SetAction(async (parse, cancellationToken) =>
+            {
+                var exit = await InvokeAsync(WithGlobals(parse, "migrate", "diff"), output, cancellationToken);
+                if (!IsJson(parse))
+                    await InvokeAsync(_root.Parse(["migrate", "--help"]), error, cancellationToken);
+                return exit;
+            });
+            return migrate;
+        }
+
+        private Command MigrationSubcommand(MigrationCommand kind)
         {
             var schema = new Option<string>("--schema")
             {
@@ -292,6 +330,12 @@ internal static class CliApp
                 Description = "Connection string. Default: the environment variable named by connectionEnv "
                     + $"(default {ChetahConfig.DefaultConnectionEnv}). Prefer the variable: arguments are visible to other processes.",
                 HelpName = "string",
+            };
+            var providerOption = new Option<string>("--provider")
+            {
+                Description = "Database provider, 'postgres' or 'sqlite'. Default: 'provider' from chetah.json, "
+                    + "else inferred from the connection string.",
+                HelpName = "postgres|sqlite",
             };
             var dropAdd = new Option<string[]>("--drop-add")
             {
@@ -347,19 +391,26 @@ internal static class CliApp
             command.Add(schema);
             command.Add(migrations);
             command.Add(connection);
+            command.Add(providerOption);
             command.Add(dropAdd);
 
             SetAction(command, async (parse, console, cancellationToken) =>
             {
                 var project = ChetahProject.Load(parse.GetValue(_config));
                 var schemaPath = project.SchemaPath(parse.GetValue(schema));
+                var connectionOverride = parse.GetValue(connection);
+                // The provider is validated before the connection is resolved, so a bad --provider
+                // reports itself even when the environment variable is unset.
+                var provider = project.Provider(parse.GetValue(providerOption), connectionOverride);
+                var connectionString = project.ConnectionString(connectionOverride);
                 var request = new MigrationRequest(
                     kind,
                     schemaPath,
                     project.MigrationsDirectory(schemaPath, parse.GetValue(migrations)),
-                    project.ConnectionString(parse.GetValue(connection)),
+                    connectionString,
                     Check: parse.GetValue(check),
-                    DropAdd: parse.GetValue(dropAdd) ?? []);
+                    DropAdd: parse.GetValue(dropAdd) ?? [],
+                    Provider: provider);
 
                 var prompts = Prompts(
                     parse,
@@ -376,6 +427,7 @@ internal static class CliApp
                 var report = result.Report;
                 return new Outcome(result.ExitCode, result.Error, result.Messages, new
                 {
+                    provider,
                     schema = request.SchemaPath,
                     migrations = request.MigrationsDirectory,
                     changesPending = report.ChangesPending,
@@ -498,6 +550,25 @@ internal static class CliApp
                 await InvokeAsync(_root.Parse([.. CommandPath(parse.CommandResult), "--help"]), error, cancellationToken);
                 return new Outcome(ExitCodes.Usage, null, [], null);
             });
+
+        /// <summary>The same invocation with a different command path, keeping the global options
+        /// (which only the root can parse). Used by <c>migrate</c> to run its own <c>diff</c>.</summary>
+        private ParseResult WithGlobals(ParseResult parse, params string[] path)
+        {
+            var args = new List<string>();
+            if (parse.GetValue(_json))
+                args.Add("--json");
+            if (parse.GetValue(_config) is { } config)
+            {
+                args.Add("--config");
+                args.Add(config);
+            }
+
+            if (parse.GetValue(_noInput))
+                args.Add("--no-input");
+            args.AddRange(path);
+            return _root.Parse(args);
+        }
 
         /// <summary>Runs <paramref name="handler"/> and reports its outcome: the envelope in
         /// <c>--json</c> mode, otherwise an <c>error:</c> line. Expected failures become exit codes

@@ -839,3 +839,81 @@ with the old generator CLI). `chetah-db` and `Chetah.CodeGen` stay as they were.
 - Revisit trigger: a second front end that needs events while the run is in
   progress (not only at the end) would replace `MigrationReport` with a callback
   sink.
+
+## D015 — One shipped tool: `chetah migrate …`, a `chetah/` project folder and provider selection
+
+**Date:** 2026-11-27 (multi-provider milestone). **Amends D014** (and the project split in
+D002/D005; the code generator's decisions in D010 still apply).
+
+**Decision:** Chetah ships exactly four projects — `Chetah.Core`, `Chetah.Postgres`,
+`Chetah.Sqlite` and `Chetah.Cli` — and `chetah` is the only executable. The C# generator
+(`GeneratedSource`, `GeneratedOutput` and the shared `GenerateAsync`) moved from
+`Chetah.CodeGen` into `src/Chetah.Cli/Generation`; `chetah-db` and `Chetah.CodeGen` are
+deleted. Migration commands live under `chetah migrate`.
+
+**Details:**
+
+- **Command surface:** `chetah migrate diff|apply|repair` replaces the flat
+  `chetah diff|apply|repair` (same options, flags and exit codes; `--check` is
+  `migrate diff --check`). Bare `chetah migrate` runs the diff and then shows the
+  subcommands, so discovery does not need the documentation.
+- **The generator is a command, not a project:** `chetah generate` is the only
+  entry point, with the same validation, rendering and ownership manifest. The
+  namespace stays `Chetah.CodeGen` (the schema model and parser have lived in
+  `Chetah.Core` under it since the provider refactor), so consumers do not change.
+- **Project folder:** `chetah init` creates `chetah/` with `chetah.json`, a starter
+  `schema.json`, `chetah.schema.json` (the JSON Schema for the project's provider) and
+  `chetah.config.schema.json` (a new JSON Schema for the configuration). The provider
+  contracts live under `schemas/`: `postgres.schema.json` (the previous repository-root
+  `chetah.schema.json`, moved) and `sqlite.schema.json` (a standalone copy narrowed to
+  what the SQLite provider executes). Both are embedded in the tool and written as
+  `chetah/chetah.schema.json`; `chetah/schema.json` always points at it with
+  `"$schema": "./chetah.schema.json"`. `--provider` (default postgres) chooses it on
+  `init`, a rerun refreshes it for the configured provider, and `config set provider`
+  rewrites it when the file exists. `chetah.json` and `schema.json` are never
+  overwritten without `--force` (`--force` rewrites `chetah.json` only).
+- **Per-provider editor validation:** the SQLite contract narrows the language to what
+  `SqliteMigrationDialect.Unsupported` accepts — supported column types only, no arrays,
+  json/jsonb/date/time/timetz/interval or domains, generated columns, CHECK constraints,
+  sequences, views, materialized views, non-public schemas, identity `ALWAYS`/start/
+  increment, deferrable or `MATCH FULL`/`PARTIAL` foreign keys, `NULLS NOT DISTINCT`,
+  expression/partial/covering/non-btree/descending/opclass indexes, or `sqlite_`/
+  `__chetah_` names. A drift guard (`SqliteSchemaContractTests`) asserts the contract
+  accepts a declaration exactly when the parser and the dialect do. Documented limit: a
+  bare type name the format does not know could be a declared enum, so a static schema
+  cannot reject a domain; the migration run still refuses it.
+- **Discovery:** `--config`, else `chetah/chetah.json` in the current directory or
+  the nearest parent, else `./chetah.json` for projects created before the folder
+  layout. Paths inside are relative to the file's directory, so the defaults are
+  `chetah/schema.json`, `chetah/migrations/` and `chetah/Generated/`.
+- **Configuration:** keys are `provider`, `schema`, `migrations`, `connectionEnv`
+  and `generate.out|namespace|layout`; the loader accepts `"$schema"` and rejects
+  `"connection"`. The connection string is still never stored.
+- **Secrets:** `.env` at the project root (the directory holding `chetah/`, or
+  holding `chetah.json` in the fallback layout) is loaded before the connection
+  string is resolved. A built-in parser handles `KEY=VALUE`, `#` comments, an
+  optional `export ` prefix and quoted values; real environment variables win and
+  a missing file is ignored. `--connection` still overrides for one run.
+- **Provider:** `"provider": "postgres" | "sqlite"` in `chetah.json`, `--provider`
+  on the migrate commands, validated by `config set`. When neither is given the
+  provider is inferred from the connection string (`Data Source=`/`Filename=`/
+  `*.db|*.sqlite|*.sqlite3|*.db3` → sqlite; `Host=`/`Server=`/`postgres://`/
+  `postgresql://` → postgres); a string that names neither is a usage error asking
+  for the setting. The TUI header and the `--json` envelope report the resolved
+  provider.
+- **Unchanged:** exit codes (0/1/2/3/130), the `--json` envelope shape (data gains
+  `provider`), every safety gate and the `--allow-destructive` / `--retry-failed` /
+  `--yes` flags. `chetah migrate` with `--json` emits only the diff envelope.
+
+**Consequences:**
+
+- Scripts using `chetah diff|apply|repair` must add `migrate`; the tool is pre-1.0
+  and the old executables are gone, so there is no compatibility shim.
+- One project owns generation and migration front ends, which removes the
+  three-way copy of validation (generator CLI, TUI, CLI) and the `InternalsVisibleTo`
+  entries that existed for the two deleted executables.
+- Test project names (`tests/Chetah.CodeGen.Tests`, `tests/Chetah.Db.Tests`) are
+  unchanged in this step; retargeting references was enough and a rename follows.
+- Revisit trigger: a provider needing its own CLI options, or a second consumer of
+  the generator that cannot go through `chetah`, would split `Generation/` back out.
+

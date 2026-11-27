@@ -1,9 +1,10 @@
 # Schema tooling and migrations (Stage 7)
 
-> **Status:** Implemented 2026-11-05 in `src/Chetah.Db` (`chetah-db`) and verified
-> against live PostgreSQL; extended 2026-11-06 with persistent object identities,
-> constraint/default/identity/index diffing, the `chetah` internal schema and
-> run serialisation. The decisions below are recorded in
+> **Status:** Implemented 2026-11-05 and verified against live PostgreSQL;
+> extended 2026-11-06 with persistent object identities, constraint/default/identity/index
+> diffing, the `chetah` internal schema and run serialisation. The engine now lives in
+> `src/Chetah.Core/Migrations` with the PostgreSQL and SQLite providers in their own
+> projects, and the commands are `chetah migrate diff|apply|repair` (D015). The decisions below are recorded in
 > [`decisions.md`](../project/decisions.md) D005 and D006. Companion documents:
 > [`roadmap.md`](../project/roadmap.md) (Stage 7), [`spec.md`](../project/spec.md).
 > How to write the schema file itself:
@@ -34,8 +35,9 @@ A diff/push tool in the drizzle-kit mental model, with cheap inspection added:
 
 ## Decisions (locked with the author, 2026-11-05)
 
-1. **Own CLI project:** `src/Chetah.Db` (`chetah-db`), reusing the schema
-   parser/types from `Chetah.CodeGen`. The generator stays single-purpose (D002).
+1. **Own CLI:** originally `src/Chetah.Db` (`chetah-db`), reusing the schema
+   parser/types from `Chetah.CodeGen`. Since D015 both are part of the single `chetah`
+   tool (`chetah migrate …`, `chetah generate`), and those projects are gone.
 2. **One apply path:** fresh and existing databases go through the same
    diff→journal→execute flow. No dedicated `create` command. First entry on an
    empty database is the full CREATE script; first entry on an existing database
@@ -56,7 +58,7 @@ A diff/push tool in the drizzle-kit mental model, with cheap inspection added:
    failed statement rolls the run back and the entry stays in the journal. The
    failure is recorded in `meta/<id>_failed.json`; the next interactive `apply`
    offers Retry, Repair, or Cancel, and non-interactive apply refuses rather
-   than replaying it. `chetah-db repair` performs Repair explicitly. Per-statement
+   than replaying it. `chetah migrate repair` performs Repair explicitly. Per-statement
    execution was considered and rejected: its executor loop is simpler, but a
    failure would leave a half-migrated database needing per-statement progress
    bookkeeping, and an already-confirmed destructive statement could not be
@@ -94,13 +96,14 @@ A diff/push tool in the drizzle-kit mental model, with cheap inspection added:
 
 ## Commands
 
-The same three commands are available as `chetah diff|apply|repair`, with
-`chetah.json` configuration, `--json` output and CI flags; see [`cli.md`](cli.md).
+The three commands are `chetah migrate diff|apply|repair`, configured by
+`chetah/chetah.json`, with `--json` output, provider selection and CI flags; see
+[`cli.md`](cli.md).
 
 ```sh
-dotnet run --project src/Chetah.Db -- diff   --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...] [--check]
-dotnet run --project src/Chetah.Db -- apply  --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...]
-dotnet run --project src/Chetah.Db -- repair --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...]
+chetah migrate diff   --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...] [--check]
+chetah migrate apply  --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...]
+chetah migrate repair --schema <schema.json> [--connection <conn>] [--migrations <dir>] [--drop-add <object> ...]
 ```
 
 - `diff` — prints the DDL the catalog comparison produces, flags destructive
@@ -110,9 +113,10 @@ dotnet run --project src/Chetah.Db -- repair --schema <schema.json> [--connectio
   ends in a refusal has not touched the file.
 - `diff --check` — read-only: no `"$id"` write, no DDL, no advisory lock, no
   internal table creation, and it works on a database that has never been
-  migrated. It names the members it would write and exits **1** when a
+  migrated. It names the members it would write and exits **3** when a
   migration is pending, **0** when the database matches the schema, which is
-  what a CI job gates on.
+  what a CI job gates on (`MigrationRunner` itself reports 1; the CLI maps
+  pending changes to 3).
 - `apply` — runs the destructive confirmation gate, writes the record files,
   executes the migration in one transaction, records it in
   `"chetah"."migrations"`. A migration with a recorded failure is offered as
@@ -134,8 +138,10 @@ dotnet run --project src/Chetah.Db -- repair --schema <schema.json> [--connectio
 - `--drop-add <table>` / `--drop-add <table>.<column>` — resolves an otherwise
   ambiguous replacement; see *Identities*.
 
-The connection string defaults to `CHETAH_CONNECTION_STRING`; migrations default
-to `migrations/` beside the schema file. Both commands resolve the application
+The connection string comes from `--connection`, else the variable named by
+`connectionEnv` (default `CHETAH_CONNECTION_STRING`), after loading `.env` at the
+project root; migrations default to `migrations/` beside the schema file when no
+`chetah.json` is found. Both commands resolve the application
 schema once (the first existing schema on the search path that is not `chetah`),
 pin it with `SET search_path`, and — except in read-only mode — hold a session
 advisory lock for the run, so two runs cannot plan from the same state or
@@ -233,7 +239,8 @@ column therefore carries a persistent `"$id"` in `chetah-schema.json`:
 
 The full contract, including enums, sequences, views, checks and generated
 columns, is in [`writing-a-schema.md`](../guide/writing-a-schema.md) and
-[`chetah.schema.json`](../../chetah.schema.json). What the diff acts on:
+[`schemas/postgres.schema.json`](../../schemas/postgres.schema.json) (the SQLite variant is
+[`schemas/sqlite.schema.json`](../../schemas/sqlite.schema.json)). What the diff acts on:
 
 - `primaryKey` — `true` on a single column, or a table-level object with
   `columns` and an optional `name` (default `<table>_pkey`). One per table;
@@ -334,9 +341,9 @@ refused with the relation named. An index differing only by `COLLATE`,
 - **One run at a time:** a session advisory lock guards planning and execution;
   a competing run waits up to 30s and then fails with a clear message rather
   than interleaving.
-- **Non-interactive runs:** `chetah-db` refuses every gate without a terminal.
-  The `chetah` CLI can answer them from explicit flags (`--allow-destructive`,
-  `apply --retry-failed`, `repair --yes`); see [`cli.md`](cli.md).
+- **Non-interactive runs:** every gate is refused without a terminal. The CLI can
+  answer them from explicit flags (`--allow-destructive`,
+  `migrate apply --retry-failed`, `migrate repair --yes`); see [`cli.md`](cli.md).
 - **Not in scope:** down/rollback migrations, seeds/data migrations,
   check constraints, schema-JSON ergonomics
   (Stage 7.6), other dialects (Stage 6).

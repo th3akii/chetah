@@ -14,7 +14,7 @@ drive `Where`/`Select`/join/group chains (see the "Typed queries" step and
 of the query API, see [`../guide/select.md`](../guide/select.md).
 
 ```
-chetah-schema.json → Chetah.CodeGen → Generated/Tables/*.g.cs → db.Select<T>()… → List<User>
+chetah/schema.json → chetah generate → chetah/Generated/Tables/*.g.cs → db.Select<T>()… → List<User>
 ```
 
 See [`basic-select.md`](basic-select.md) for the underlying describe → compile →
@@ -63,7 +63,7 @@ Rules:
   default. `"nullable": false` marks a NOT NULL column. A primary key or identity
   column is always NOT NULL, so it generates `int`/`long` and an explicit
   `"nullable": true` on one is rejected.
-- `$id` — maintained by `chetah-db`, not by hand: the tool writes a persistent
+- `$id` — maintained by `chetah migrate`, not by hand: the tool writes a persistent
   identity onto every table and column and uses it to tell a rename from a drop
   plus an add ([`schema-tooling.md`](schema-tooling.md), D006).
 - Constraints — `primaryKey` (column flag or table object), `unique` (column
@@ -92,13 +92,13 @@ Rules:
 ## Step 2 — run the generator
 
 ```sh
-dotnet run --project src/Chetah.CodeGen -- \
-  --schema <schema.json> [--out <dir>] [--namespace <ns>] [--layout split|single]
-dotnet run --project src/Chetah.CodeGen -- --help
+chetah generate [--schema <path>] [--out <dir>] [--namespace <ns>] [--layout split|single]
+chetah generate --help
 ```
 
-- `--schema` (required): the schema file to read.
-- `--out` (default `.`): directory that receives the generated files.
+- `--schema` (default: `schema` from `chetah/chetah.json`): the schema file to read.
+- `--out` (default: `generate.out` from the configuration, `Generated`): directory
+  that receives the generated files.
 - `--namespace` (default `Chetah.Generated`): namespace of generated code.
 - `--layout` (default `split`): output organization.
   - `split` — one file per table (`Tables/<Model>.g.cs`), one per enum
@@ -417,8 +417,8 @@ Backward compatibility of milestone 001 is covered by the unchanged
 Not implemented, not hidden: SQL Server, Roslyn source generators, automatic
 relationship management, RIGHT/FULL/CROSS joins. INSERT, UPDATE and DELETE are
 documented in [`../guide/insert.md`](../guide/insert.md), [`../guide/update.md`](../guide/update.md) and [`../guide/delete.md`](../guide/delete.md).
-Schema-to-database tooling and catalog introspection live in `src/Chetah.Db`
-instead — see [`schema-tooling.md`](schema-tooling.md).
+Schema-to-database tooling and catalog introspection are part of the same `chetah`
+tool (`chetah migrate …`) — see [`schema-tooling.md`](schema-tooling.md).
 Query lambdas outside the
 frozen translator surface fail explicitly (no evaluation fallback).
 Mapping trusts the schema's

@@ -11,7 +11,7 @@ public class SchemaContractTests
 
     private static JsonElement Contract()
     {
-        var path = Path.Combine(Root, "chetah.schema.json");
+        var path = Path.Combine(Root, "schemas", "postgres.schema.json");
         return JsonDocument.Parse(File.ReadAllText(path)).RootElement.Clone();
     }
 

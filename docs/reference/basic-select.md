@@ -234,7 +234,7 @@ The same flow decomposes into the four places tests live
 ## Running the generator
 
 ```sh
-dotnet run --project src/Chetah.CodeGen -- --schema examples/BasicExample/chetah-schema.json --out examples/BasicExample/Generated
+chetah generate --schema examples/BasicExample/chetah-schema.json --out examples/BasicExample/Generated
 ```
 
 See [`typed-models.md`](typed-models.md) for options, naming rules, and what is

@@ -90,7 +90,7 @@ internal sealed class MigrationRunner
         Func<JournalEntry, MigrationFailure, PendingMigrationAction?>? recover = null,
         Func<JournalEntry, bool>? confirmRepair = null,
         MigrationReport? report = null,
-        string repairCommand = "chetah-db repair")
+        string repairCommand = "chetah migrate repair")
     {
         _provider = provider;
         _schemaPath = schemaPath;

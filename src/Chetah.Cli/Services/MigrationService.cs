@@ -18,7 +18,8 @@ internal sealed record MigrationRequest(
     string MigrationsDirectory,
     string ConnectionString,
     bool Check = false,
-    IReadOnlyList<string>? DropAdd = null);
+    IReadOnlyList<string>? DropAdd = null,
+    string? Provider = null);
 
 /// <summary>The decisions a run may need from a person. Each receives the run's log writer so a
 /// prompt (or a refusal) appears in order with the runner's own messages.
@@ -49,7 +50,7 @@ internal sealed record MigrationPrompts(
             if (retryFailed)
                 return PendingMigrationAction.Retry;
 
-            log.WriteLine("Pass --retry-failed to replay the recorded migration, or run 'chetah repair --yes' to replace it.");
+            log.WriteLine("Pass --retry-failed to replay the recorded migration, or run 'chetah migrate repair --yes' to replace it.");
             return null;
         },
         (log, _) =>
@@ -92,7 +93,11 @@ internal static class MigrationService
 
         var log = new LogWriter(live);
         var report = new MigrationReport();
-        var provider = CreateProvider(request.ConnectionString);
+        var providerName = request.Provider ?? InferProvider(request.ConnectionString)
+            ?? throw new ChetahException(
+                "Cannot tell the database provider from the connection string. "
+                + "Set \"provider\" in chetah.json ('postgres' or 'sqlite') or pass --provider.");
+        var provider = CreateProvider(request.ConnectionString, providerName);
 
         try
         {
@@ -112,7 +117,7 @@ internal static class MigrationService
                 entry => prompts.ConfirmRepair(log, entry.Id),
                 report,
                 // Without input only --yes can confirm the replacement, so the hint carries it.
-                "chetah repair --yes");
+                "chetah migrate repair --yes");
 
             var exit = request.Command switch
             {
@@ -151,25 +156,44 @@ internal static class MigrationService
         MigrationResult Failed(string error) => new(ExitCodes.Failed, error, log.Lines(), report);
     }
 
-    /// <summary>SQLite when the connection string names a database file (<c>Data Source=</c>,
-    /// <c>Filename=</c>, or a bare <c>*.db</c>/<c>*.sqlite</c> path), PostgreSQL otherwise.</summary>
-    internal static IMigrationProvider CreateProvider(string connectionString) =>
-        LooksLikeSqlite(connectionString)
-            ? new SqliteMigrationProvider(connectionString)
-            : new PostgresMigrationProvider(connectionString);
+    /// <summary>The provider's migration implementation.</summary>
+    internal static IMigrationProvider CreateProvider(string connectionString, string provider) => provider switch
+    {
+        ChetahConfig.Sqlite => new SqliteMigrationProvider(connectionString),
+        ChetahConfig.Postgres => new PostgresMigrationProvider(connectionString),
+        _ => throw new ChetahException($"Unknown provider '{provider}'. Use '{ChetahConfig.Postgres}' or '{ChetahConfig.Sqlite}'."),
+    };
 
-    internal static bool LooksLikeSqlite(string connectionString)
+    /// <summary>The provider a connection string names, or null when it names neither: SQLite for
+    /// <c>Data Source=</c>/<c>DataSource=</c>/<c>Filename=</c> or a bare <c>*.db</c>/<c>*.sqlite</c>/
+    /// <c>*.sqlite3</c>/<c>*.db3</c> path, PostgreSQL for <c>Host=</c>/<c>Server=</c> or a
+    /// <c>postgres://</c>/<c>postgresql://</c> URL.</summary>
+    internal static string? InferProvider(string connectionString)
     {
         var text = connectionString.Trim();
+        if (text.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+            return ChetahConfig.Postgres;
+
         if (text.Contains('='))
-            return text.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase)
+        {
+            if (text.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase)
                 || text.StartsWith("DataSource=", StringComparison.OrdinalIgnoreCase)
-                || text.StartsWith("Filename=", StringComparison.OrdinalIgnoreCase);
+                || text.StartsWith("Filename=", StringComparison.OrdinalIgnoreCase))
+                return ChetahConfig.Sqlite;
+
+            return text.Contains("Host=", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("Server=", StringComparison.OrdinalIgnoreCase)
+                    ? ChetahConfig.Postgres
+                    : null;
+        }
 
         return text.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
             || text.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase)
             || text.EndsWith(".sqlite3", StringComparison.OrdinalIgnoreCase)
-            || text.EndsWith(".db3", StringComparison.OrdinalIgnoreCase);
+            || text.EndsWith(".db3", StringComparison.OrdinalIgnoreCase)
+                ? ChetahConfig.Sqlite
+                : null;
     }
 
     private static PlannedStatement ToPlanned(Operation operation) =>

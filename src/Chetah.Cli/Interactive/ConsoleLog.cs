@@ -5,7 +5,7 @@ namespace Chetah.Cli.Interactive;
 
 /// <summary>Forwards the runner's plain-text log to a Spectre console one line at a time, coloring
 /// lines by their meaning. The text itself is never changed, so a console without color support
-/// (redirected output, <c>NO_COLOR</c>) shows exactly what <c>chetah-db</c> prints.</summary>
+/// (redirected output, <c>NO_COLOR</c>) shows exactly what the migration runner prints.</summary>
 internal sealed class ConsoleLog(IAnsiConsole console) : TextWriter
 {
     private readonly StringBuilder _line = new();

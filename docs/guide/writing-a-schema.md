@@ -4,14 +4,16 @@
 One file feeds two consumers:
 
 ```text
-chetah-schema.json ──► Chetah.CodeGen ──► C# models and table bindings
-                   └─► chetah-db diff / apply ──► SQL migrations
+chetah/schema.json ──► chetah generate ──► C# models and table bindings
+                   └─► chetah migrate diff / apply ──► SQL migrations
 ```
 
 The file is JSON with comments allowed (`//` and `/* */`). Unknown properties are
-rejected, so a typo fails loudly instead of being ignored. [`chetah.schema.json`](../../chetah.schema.json)
-at the repository root is the machine-readable contract: point `"$schema"` at it and
-VS Code gives completion, hover descriptions and structural validation with no extension.
+rejected, so a typo fails loudly instead of being ignored. The machine-readable contracts
+live in [`schemas/`](../../schemas): [`postgres.schema.json`](../../schemas/postgres.schema.json)
+and [`sqlite.schema.json`](../../schemas/sqlite.schema.json). `chetah init` copies the one for the
+project's provider to `chetah/chetah.schema.json`; point `"$schema"` at that file and VS Code gives
+completion, hover descriptions and structural validation with no extension.
 
 Structural validation covers shape, required properties and enum values. References
 between objects — does this table exist, is that column unique — are checked by the
@@ -41,17 +43,18 @@ semantic validator and reported with the path of the declaration that caused the
 }
 ```
 
-Three commands, from the repository root:
+Three commands, from the project root (`chetah init` creates `chetah/` and its
+`schema.json`):
 
 ```sh
 # 1. Look at what the database would change (also records missing "$id" members)
-dotnet run --project src/Chetah.Db -- diff --schema chetah-schema.json
+chetah migrate diff
 
 # 2. Apply it (records the migration, executes it in one transaction)
-dotnet run --project src/Chetah.Db -- apply --schema chetah-schema.json
+chetah migrate apply
 
-# 3. In CI: is anything pending, or is the history unsafe? 0 = no, 1 = yes
-dotnet run --project src/Chetah.Db -- diff --check --schema chetah-schema.json
+# 3. In CI: is anything pending, or is the history unsafe? 0 = no, 3 = yes
+chetah migrate diff --check
 ```
 
 Regenerate the C# models after changing the file (the default `split` layout
@@ -59,8 +62,7 @@ writes `Generated/Tables/<Model>.g.cs` per table, `Generated/Enums/<EnumType>.g.
 per enum, and a shared registry; obsolete generated files are removed):
 
 ```sh
-dotnet run --project src/Chetah.CodeGen -- \
-  --schema chetah-schema.json --out Generated --namespace Chetah.Generated
+chetah generate
 ```
 
 `--layout single` keeps the previous one-file output for consumers that expect
@@ -590,11 +592,11 @@ identity is needed.
 
 | Command | What it does |
 |---|---|
-| `chetah-db diff` | Prints the DDL the catalog comparison produced. Writes no DDL, records missing ids. |
-| `chetah-db diff --check` | Strict read-only: no file write, no DDL, no lock. Exit 1 when a migration is pending. |
-| `chetah-db apply` | Replays pending migrations, then generates and applies new ones. A failed migration is offered as Retry, Repair or Cancel. |
-| `chetah-db repair` | Replaces the single pending migration with a fresh plan from the current schema and applies it. |
-| `chetah-db apply --drop-add <object>` | Declares an object new so a vanished one becomes a real drop plus add. |
+| `chetah migrate diff` | Prints the DDL the catalog comparison produced. Writes no DDL, records missing ids. |
+| `chetah migrate diff --check` | Strict read-only: no file write, no DDL, no lock. Exit 3 when a migration is pending. |
+| `chetah migrate apply` | Replays pending migrations, then generates and applies new ones. A failed migration is offered as Retry, Repair or Cancel. |
+| `chetah migrate repair` | Replaces the single pending migration with a fresh plan from the current schema and applies it. |
+| `chetah migrate apply --drop-add <object>` | Declares an object new so a vanished one becomes a real drop plus add. |
 
 Destructive statements require an interactive `yes`; non-interactive runs refuse.
 Migrations, recovery and repair are described in

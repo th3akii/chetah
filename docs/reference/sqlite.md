@@ -91,12 +91,33 @@ Parameters are named `$p1`, `$p2`, … and bound only as INTEGER or TEXT. A valu
 
 ## Migrations
 
-`chetah diff|apply|repair` pick SQLite when the connection string names a database file: `Data Source=…`,
+`chetah migrate diff|apply|repair` pick SQLite when the connection string names a database file: `Data Source=…`,
 `DataSource=…`, `Filename=…`, or a bare `*.db` / `*.sqlite` / `*.sqlite3` / `*.db3` path. The file is created on
 first use. The schema file, `$id` identities, the journal, snapshots and recovery (`--retry-failed`, `repair`)
 work exactly as on PostgreSQL; only the catalog, the DDL, the metadata storage, the lock and the transaction
 strategy are SQLite's. A schema is written for PostgreSQL (the schema format is PostgreSQL's), so the SQLite
 provider maps what has an exact equivalent and **refuses everything else** by path, before anything is written.
+
+### IDE validation while typing
+
+`schemas/sqlite.schema.json` is the editor contract for SQLite: it narrows the PostgreSQL schema language to exactly
+what this provider accepts — the column types above, no arrays/json/jsonb/date/time/timetz/interval or domains, no
+generated columns, CHECK constraints, sequences, views, materialized views or non-public schemas, no
+identity `ALWAYS`/start/increment, no deferrable or `MATCH FULL`/`PARTIAL` foreign keys, no `NULLS NOT DISTINCT`, no
+expression/partial/covering/non-btree/descending/opclass indexes, and no `sqlite_`/`__chetah_` names:
+
+```sh
+chetah init --provider sqlite   # chetah/chetah.json gets "provider": "sqlite"
+                                # chetah/chetah.schema.json is the SQLite contract;
+                                # chetah/schema.json points at it with "$schema": "./chetah.schema.json"
+chetah config set provider sqlite   # switches the bundled contract of an existing project
+```
+
+Rerunning `chetah init` refreshes `chetah/chetah.schema.json` for the configured provider. A bare type name the
+format does not know (a domain) is indistinguishable from a declared enum in a static schema; the migration tool
+still refuses it with the type named, so the editor is a preview, not the authority. The drift guard in
+`tests/Chetah.Sqlite.Tests/SqliteSchemaContractTests.cs` asserts the file accepts a declaration exactly when the
+parser and the SQLite dialect do.
 
 ### Type mapping
 

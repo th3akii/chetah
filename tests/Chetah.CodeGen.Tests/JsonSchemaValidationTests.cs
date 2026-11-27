@@ -9,7 +9,7 @@ namespace Chetah.CodeGen.Tests;
 public class JsonSchemaValidationTests
 {
     private static readonly Lazy<JsonSchema> Contract = new(() =>
-        JsonSchema.FromText(File.ReadAllText(Path.Combine(FindRepositoryRoot(), "chetah.schema.json"))));
+        JsonSchema.FromText(File.ReadAllText(Path.Combine(FindRepositoryRoot(), "schemas", "postgres.schema.json"))));
 
     private static bool SchemaAccepts(string json) =>
         Contract.Value.Evaluate(JsonNode.Parse(json), new EvaluationOptions { OutputFormat = OutputFormat.List }).IsValid;

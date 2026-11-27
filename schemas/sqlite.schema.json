@@ -1,0 +1,403 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chetah.dev/schema/sqlite-schema.json",
+  "title": "Chetah schema (SQLite)",
+  "description": "The single source of truth for a Chetah database on SQLite: the PostgreSQL schema language narrowed to what the SQLite migration provider executes. Comments are allowed in schema files (JSONC). Unknown properties are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "anyOf": [
+    { "required": ["tables"] },
+    { "required": ["enums"] },
+    { "required": ["sequences"] },
+    { "required": ["views"] },
+    { "required": ["materializedViews"] }
+  ],
+  "allOf": [
+    {
+      "$comment": "A string default is the schema-v1 opt-in: without \"$schema\" it is ambiguous with the previous raw-SQL format, so only non-string defaults are allowed.",
+      "if": { "not": { "required": ["$schema"] } },
+      "then": {
+        "properties": {
+          "tables": {
+            "type": "object",
+            "additionalProperties": {
+              "properties": {
+                "columns": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "properties": {
+                      "default": { "not": { "type": "string" } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this JSON Schema contract. Editors use it for completion and validation. It also marks the file as schema v1, which a string default requires: the previous format used raw SQL there, so the marker is the opt-in that prevents silent reinterpretation."
+    },
+    "tables": {
+      "type": "object",
+      "description": "Tables keyed by their SQL name. Every collection is optional; at least one object must be declared across them. This is the only collection the migration engine currently executes.",
+      "propertyNames": {
+        "description": "Names starting with 'sqlite_' or '__chetah_' are reserved.",
+        "allOf": [
+          { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          { "not": { "pattern": "^([Ss][Qq][Ll][Ii][Tt][Ee]_|__[Cc][Hh][Ee][Tt][Aa][Hh]_)" } }
+        ]
+      },
+      "additionalProperties": { "$ref": "#/$defs/table" }
+    },
+    "enums": {
+      "type": "object",
+      "description": "PostgreSQL enum types keyed by name.",
+      "additionalProperties": { "$ref": "#/$defs/enum" }
+    },
+    "sequences": false,
+    "views": false,
+    "materializedViews": false
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "description": "A plain PostgreSQL identifier: letters, digits and underscores, not starting with a digit."
+    },
+    "tableReference": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+      "description": "A table name, optionally schema-qualified: roles or other_schema.roles."
+    },
+    "columnList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/identifier" },
+      "description": "Declared column names, in constraint or index order."
+    },
+    "referentialAction": {
+      "type": "string",
+      "enum": ["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"],
+      "description": "What PostgreSQL does when the referenced row changes."
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns"],
+      "properties": {
+        "$id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chetah's persistent identity for this table. Written and maintained by the tool; keep it across renames so a rename never becomes drop-and-create."
+        },
+        "schema": {
+          "$ref": "#/$defs/identifier",
+          "const": "public",
+          "default": "public",
+          "description": "SQLite has no schemas; only the default (public) can be migrated."
+        },
+        "model": {
+          "$ref": "#/$defs/identifier",
+          "description": "Generated C# model name. Defaults to PascalCase of the table name."
+        },
+        "columns": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Columns keyed by SQL name.",
+          "additionalProperties": { "$ref": "#/$defs/column" }
+        },
+        "primaryKey": { "$ref": "#/$defs/tablePrimaryKey" },
+        "unique": {
+          "type": "array",
+          "description": "Table-level UNIQUE constraints. Use the column flag for a single-column key.",
+          "items": { "$ref": "#/$defs/unique" }
+        },
+        "foreignKeys": {
+          "type": "array",
+          "description": "Foreign keys, single- or multi-column. There is no column-level shorthand.",
+          "items": { "$ref": "#/$defs/foreignKey" }
+        },
+        "checks": {
+          "type": "array",
+          "maxItems": 0,
+          "description": "CHECK expressions are PostgreSQL SQL and are not translated or managed on SQLite, so no check constraint can be declared."
+        },
+        "indexes": {
+          "type": "array",
+          "description": "Standalone indexes.",
+          "items": { "$ref": "#/$defs/index" }
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "$id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chetah's persistent identity for this column, unique within its table. Written and maintained by the tool; keep it across renames."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A declared enum name, or a type SQLite stores exactly: bool, int2/int4/int8 (smallint/integer/bigint), float4/float8 (real/double precision), numeric/decimal with an optional precision, text, varchar/char/bpchar with an optional length, uuid, timestamp/timestamptz with an optional precision, bytea. Arrays, date/time/timetz, interval and json/jsonb have no SQLite storage convention; a domain the format does not know is indistinguishable from a declared enum here, but the migration tool still refuses it.",
+          "allOf": [
+            { "pattern": "^[A-Za-z_][A-Za-z0-9_]*( [A-Za-z][A-Za-z0-9_]*)*( *\\([0-9]+( *, *[0-9]+)?\\))?$" },
+            {
+              "not": {
+                "pattern": "^([Dd][Aa][Tt][Ee]|[Tt][Ii][Mm][Ee]|[Tt][Ii][Mm][Ee][Tt][Zz]|[Ii][Nn][Tt][Ee][Rr][Vv][Aa][Ll]|[Jj][Ss][Oo][Nn][Bb]?)([ (].*)?$",
+                "description": "date, time, timetz, interval and json/jsonb have no SQLite storage convention."
+              }
+            }
+          ],
+          "examples": ["integer", "text", "varchar(100)", "timestamp(3)", "timestamptz", "numeric(12, 2)", "user_status"]
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "Omitted means nullable, PostgreSQL's own default. false produces NOT NULL. A primary key or identity column is never nullable, and an explicit true is rejected for one."
+        },
+        "default": {
+          "description": "A literal (string, number, boolean, null) or an explicit SQL expression: { \"sql\": \"now()\" }. Strings are quoted and escaped; they are never interpreted as SQL. Because the previous format used raw SQL here, a string default requires \"$schema\"; numbers, booleans, null and { \"sql\": ... } need no marker.",
+          "oneOf": [
+            { "type": "string" },
+            { "type": "number" },
+            { "type": "boolean" },
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["sql"],
+              "properties": {
+                "sql": { "type": "string", "minLength": 1, "description": "A SQL expression emitted verbatim." }
+              }
+            }
+          ],
+          "examples": ["pending", 0, true, { "sql": "gen_random_uuid()" }]
+        },
+        "identity": {
+          "description": "SQLite generates values only for an INTEGER primary key; \"identity\": true is migrated as INTEGER PRIMARY KEY AUTOINCREMENT. Integer and bigint columns only, and the column must be the table's sole primary key.",
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "generation": {
+                  "type": "string",
+                  "enum": ["BY DEFAULT"],
+                  "default": "BY DEFAULT"
+                }
+              }
+            }
+          ]
+        },
+        "generated": false,
+        "primaryKey": {
+          "type": "boolean",
+          "description": "This column alone is the primary key. For composite or named keys use the table-level primaryKey object."
+        },
+        "unique": {
+          "type": "boolean",
+          "description": "A single-column UNIQUE constraint on this column."
+        }
+      }
+    },
+    "tablePrimaryKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns"],
+      "description": "A composite or explicitly named primary key. Cannot be combined with column-level primaryKey flags.",
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier", "description": "Constraint name. Defaults to <table>_pkey." },
+        "columns": { "$ref": "#/$defs/columnList" }
+      },
+      "examples": [{ "name": "pk_enrollments", "columns": ["student_id", "course_id"] }]
+    },
+    "unique": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns"],
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier", "description": "Constraint name. Defaults to <table>_<columns>_key." },
+        "columns": { "$ref": "#/$defs/columnList" },
+        "nullsNotDistinct": {
+          "const": false,
+          "default": false,
+          "description": "NULLS NOT DISTINCT is not supported by SQLite."
+        }
+      },
+      "examples": [{ "name": "uq_student_course", "columns": ["student_id", "course_id"] }]
+    },
+    "foreignKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns", "references"],
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier", "description": "Constraint name. Defaults to <table>_<columns>_fkey." },
+        "columns": { "$ref": "#/$defs/columnList" },
+        "references": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["table", "columns"],
+          "properties": {
+            "table": {
+              "$ref": "#/$defs/tableReference",
+              "pattern": "^(public\\.)?[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "SQLite has no schemas; a reference must stay in the default (public) namespace."
+            },
+            "columns": { "$ref": "#/$defs/columnList" }
+          }
+        },
+        "onDelete": { "$ref": "#/$defs/referentialAction" },
+        "onUpdate": { "$ref": "#/$defs/referentialAction" },
+        "match": {
+          "type": "string",
+          "enum": ["SIMPLE"],
+          "default": "SIMPLE",
+          "description": "MATCH FULL and MATCH PARTIAL are parsed but not enforced by SQLite."
+        },
+        "deferrable": {
+          "const": false,
+          "default": false,
+          "description": "Deferrable foreign keys cannot be read back from SQLite's catalog, so they are not migrated."
+        },
+        "initiallyDeferred": {
+          "const": false,
+          "default": false,
+          "description": "Deferrable foreign keys cannot be read back from SQLite's catalog, so they are not migrated."
+        }
+      },
+      "examples": [
+        {
+          "columns": ["department_id"],
+          "references": { "table": "departments", "columns": ["id"] },
+          "onDelete": "SET NULL",
+          "onUpdate": "CASCADE"
+        }
+      ]
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "expression"],
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier" },
+        "expression": { "type": "string", "minLength": 1, "description": "A SQL boolean expression, emitted verbatim." }
+      },
+      "examples": [{ "name": "chk_valid_grade", "expression": "grade BETWEEN 5 AND 10" }]
+    },
+    "index": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "keys"],
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier", "description": "Index name, unique within the schema." },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Ordered index keys. Columns and expressions mix freely.",
+          "items": { "$ref": "#/$defs/indexKey" }
+        },
+        "unique": { "type": "boolean", "default": false, "description": "CREATE UNIQUE INDEX. Distinct from a UNIQUE constraint." },
+        "method": {
+          "const": "btree",
+          "default": "btree",
+          "description": "SQLite has no index access methods other than btree."
+        },
+        "where": false,
+        "include": false,
+        "nullsNotDistinct": { "const": false, "default": false, "description": "NULLS NOT DISTINCT is not supported by SQLite." }
+      },
+      "examples": [
+        { "name": "idx_students_name", "keys": [{ "column": "last_name" }, { "column": "first_name" }] }
+      ]
+    },
+    "indexKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A column key. Expressions, descending order, NULLS FIRST/LAST and operator classes are not migrated on SQLite.",
+      "required": ["column"],
+      "properties": {
+        "column": { "$ref": "#/$defs/identifier" },
+        "direction": {
+          "type": "string",
+          "enum": ["asc"],
+          "default": "asc",
+          "description": "Descending index keys are not migrated on SQLite."
+        }
+      }
+    },
+    "enum": {
+      "description": "An enum: a label array, or an object when it needs a namespace.",
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["values"],
+          "properties": {
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "schema": {
+              "$ref": "#/$defs/identifier",
+              "const": "public",
+              "default": "public",
+              "description": "SQLite has no schemas; only the default (public) can be used."
+            }
+          }
+        }
+      ],
+      "examples": [["active", "inactive", "banned"], { "values": ["a"] }]
+    },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "$ref": "#/$defs/identifier", "default": "public" },
+        "start": { "type": "integer" },
+        "increment": { "type": "integer" },
+        "minValue": { "type": "integer" },
+        "maxValue": { "type": "integer" },
+        "cycle": { "type": "boolean" },
+        "cache": { "type": "integer", "minimum": 1 }
+      },
+      "examples": [{ "start": 1000, "increment": 1 }]
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/identifier", "default": "public" },
+        "query": { "type": "string", "minLength": 1, "description": "The SELECT the view stands for, emitted verbatim." }
+      }
+    },
+    "materializedView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/identifier", "default": "public" },
+        "query": { "type": "string", "minLength": 1 },
+        "withData": { "type": "boolean", "default": true, "description": "WITH DATA when the view is created." }
+      }
+    }
+  }
+}

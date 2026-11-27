@@ -30,8 +30,8 @@ internal static class TuiApp
         [Apply] = "preview, confirm, then apply in one transaction",
         [Repair] = "replace a rolled-back migration with a fresh plan",
         [Generate] = "write the typed C# models",
-        [Configure] = "edit chetah.json",
-        [Initialize] = "create chetah.json and a starter schema",
+        [Configure] = "edit chetah/chetah.json",
+        [Initialize] = "create the chetah project folder",
         [Exit] = "",
     };
 
@@ -140,6 +140,7 @@ internal static class TuiApp
         Row("Project", project.Exists
             ? Markup.Escape(Relative(project.ConfigPath))
             : "[yellow]no chetah.json[/] [grey]— defaults apply[/]");
+        Row("Provider", string.IsNullOrEmpty(connection) ? "[grey]—[/]" : ProviderLabel(project, connection));
         Row("Schema", Markup.Escape(Relative(schemaPath))
             + (File.Exists(schemaPath) ? "" : " [red]missing[/]"));
         Row("Migrations", Markup.Escape(Relative(migrations)) + " [grey]·[/] " + MigrationSummary(migrations));
@@ -155,6 +156,20 @@ internal static class TuiApp
         console.WriteLine();
 
         void Row(string name, string markup) => grid.AddRow(new Text(name, new Style(Color.Grey)), new Markup(markup));
+    }
+
+    /// <summary>The configured provider, or the one the connection string names. A string that names
+    /// neither is shown as unknown rather than failing the menu.</summary>
+    private static string ProviderLabel(ChetahProject project, string connectionString)
+    {
+        try
+        {
+            return Markup.Escape(project.Provider(connectionString: connectionString));
+        }
+        catch (ChetahException)
+        {
+            return "[red]unknown[/]";
+        }
     }
 
     /// <summary>What the journal records, read from disk only: whether each migration ran is the
@@ -217,10 +232,17 @@ internal static class TuiApp
     private static MigrationRequest Request(ChetahProject project, MigrationCommand command, bool check = false)
     {
         var schemaPath = project.SchemaPath();
-        return new MigrationRequest(command, schemaPath, project.MigrationsDirectory(schemaPath), project.ConnectionString(), check);
+        var connectionString = project.ConnectionString();
+        return new MigrationRequest(
+            command,
+            schemaPath,
+            project.MigrationsDirectory(schemaPath),
+            connectionString,
+            check,
+            Provider: project.Provider(connectionString: connectionString));
     }
 
-    /// <summary>A read-only <c>diff --check</c>: the plan as colored statement blocks, then whatever
+    /// <summary>A read-only <c>migrate diff --check</c>: the plan as colored statement blocks, then whatever
     /// else the runner said. Returns false when the preview itself could not run.</summary>
     private static async Task<bool> PreviewAsync(IAnsiConsole console, ChetahProject project, CancellationToken cancellationToken)
     {
@@ -371,7 +393,7 @@ internal static class TuiApp
             foreach (var key in ChetahProject.Keys)
                 project.Set(key, await AskAsync(console, key, project.Get(key), cancellationToken));
 
-            foreach (var path in ChetahProject.Init(Environment.CurrentDirectory, project.Config, force: false))
+            foreach (var path in ChetahProject.Init(Environment.CurrentDirectory, project.Config, force: false).Created)
                 console.MarkupLineInterpolated($"[green]Created {path}[/]");
             return;
         }

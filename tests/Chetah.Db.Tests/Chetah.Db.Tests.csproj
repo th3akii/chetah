@@ -25,7 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Chetah.Core\Chetah.Core.csproj" />
     <ProjectReference Include="..\..\src\Chetah.Postgres\Chetah.Postgres.csproj" />
-    <ProjectReference Include="..\..\src\Chetah.CodeGen\Chetah.CodeGen.csproj" />
+    <ProjectReference Include="..\..\src\Chetah.Cli\Chetah.Cli.csproj" />
   </ItemGroup>
 
 </Project>

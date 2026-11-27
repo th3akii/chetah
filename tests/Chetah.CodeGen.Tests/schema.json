@@ -1,5 +1,5 @@
 {
-  "$schema": "../../chetah.schema.json",
+  "$schema": "../../schemas/postgres.schema.json",
   // Comments are allowed: the parser reads JSONC.
   "enums": {
     "user_status": ["active", "inactive", "banned", "line\nbreak", "carriage\rreturn", "tab\there", "control\u0001"]

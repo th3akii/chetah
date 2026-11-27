@@ -18,7 +18,6 @@
     <ProjectReference Include="..\Chetah.Core\Chetah.Core.csproj" />
     <ProjectReference Include="..\Chetah.Postgres\Chetah.Postgres.csproj" />
     <ProjectReference Include="..\Chetah.Sqlite\Chetah.Sqlite.csproj" />
-    <ProjectReference Include="..\Chetah.CodeGen\Chetah.CodeGen.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,9 +25,18 @@
     <PackageReference Include="System.CommandLine" Version="3.0.0" />
   </ItemGroup>
 
+  <!-- `chetah init` writes these into a project: the schema language stays next to the code that
+       embeds it, so the two cannot drift from a copy. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\schemas\postgres.schema.json" LogicalName="Chetah.Cli.postgres.schema.json" />
+    <EmbeddedResource Include="..\..\schemas\sqlite.schema.json" LogicalName="Chetah.Cli.sqlite.schema.json" />
+    <EmbeddedResource Include="Schemas\chetah.config.schema.json" LogicalName="Chetah.Cli.chetah.config.schema.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Chetah.Cli.Tests" />
     <InternalsVisibleTo Include="Chetah.Sqlite.Tests" />
+    <InternalsVisibleTo Include="Chetah.CodeGen.Tests" />
   </ItemGroup>
 
 </Project>

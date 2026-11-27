@@ -12,7 +12,7 @@ changing the schema; the generator removes obsolete generated files and leaves
 other files alone. Run from this directory (`examples/BasicExample/`):
 
 ```sh
-dotnet run --project ../../src/Chetah.CodeGen -- --schema chetah-schema.json --out Generated --namespace Chetah.Generated
+chetah generate --schema chetah-schema.json --out Generated --namespace Chetah.Generated
 ```
 
 `Generated/.chetah-codegen.json` is the ownership manifest for that directory.

@@ -11,9 +11,7 @@
     <InternalsVisibleTo Include="Chetah.Postgres" />
     <InternalsVisibleTo Include="Chetah.Sqlite" />
     <InternalsVisibleTo Include="Chetah.Sqlite.Tests" />
-    <InternalsVisibleTo Include="Chetah.CodeGen" />
     <InternalsVisibleTo Include="Chetah.Db.Tests" />
-    <InternalsVisibleTo Include="chetah-db" />
     <InternalsVisibleTo Include="chetah" />
     <InternalsVisibleTo Include="Chetah.Cli.Tests" />
   </ItemGroup>

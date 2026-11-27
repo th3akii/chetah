@@ -14,7 +14,7 @@ internal static class ExitCodes
     /// a missing schema file or connection string. Nothing was read from the database.</summary>
     public const int Usage = 2;
 
-    /// <summary><c>diff --check</c> found a migration to generate.</summary>
+    /// <summary><c>migrate diff --check</c> found a migration to generate.</summary>
     public const int ChangesPending = 3;
 
     /// <summary>Interrupted (Ctrl+C or a canceled prompt) before the command finished.</summary>
