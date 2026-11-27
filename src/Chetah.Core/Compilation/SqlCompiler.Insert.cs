@@ -27,10 +27,20 @@ public abstract partial class SqlCompiler
         fragments.PrepareFragments();
 
         ValidateRows(query, out var insertColumns, fragments);
+        if (!SupportsDefaultKeyword && !query.IsDefaultValues)
+        {
+            insertColumns = insertColumns
+                .Where(column => query.Rows.Any(row => row.Values[column.Name] is not SqlDefault))
+                .ToArray();
+            if (insertColumns.Length == 0 && query.Rows.Count > 1)
+                throw new NotSupportedException(
+                    $"{DialectName} cannot insert several rows that are all DEFAULT: DEFAULT VALUES adds a single row.");
+        }
+
         var sql = new StringBuilder();
         sql.Append("INSERT INTO ").Append(QuoteIdentifier(query.Table.Name));
 
-        if (query.IsDefaultValues)
+        if (query.IsDefaultValues || insertColumns.Length == 0)
             sql.Append(" DEFAULT VALUES");
         else
         {

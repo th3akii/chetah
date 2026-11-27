@@ -85,7 +85,7 @@ public abstract partial class SqlCompiler
     }
 
     /// <summary>True when the expression reads a column or presence marker of the given source.</summary>
-    private static bool ReferencesSource(SqlExpression expression, int sourceId) => expression switch
+    protected static bool ReferencesSource(SqlExpression expression, int sourceId) => expression switch
     {
         SqlColumn column => column.SourceId == sourceId,
         SqlPresence presence => presence.SourceId == sourceId,

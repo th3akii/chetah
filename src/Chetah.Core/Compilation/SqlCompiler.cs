@@ -46,10 +46,15 @@ public abstract partial class SqlCompiler : ISqlCompiler
         $"{left} IS {(negated ? "" : "NOT ")}DISTINCT FROM {right}";
 
     /// <summary>
-    /// LIKE comparison of an input against a parameter holding a pattern escaped by
-    /// <see cref="Compilation.EscapeLikePattern"/> (backslash is the escape character).
+    /// LIKE comparison of an input against a parameter holding the text <see cref="LikePatternText"/>
+    /// produced for <paramref name="kind"/>. Default: <c>LIKE</c> with backslash as the escape character.
     /// </summary>
-    protected virtual string RenderLike(string input, string pattern) => $"{input} LIKE {pattern} ESCAPE '\\'";
+    protected virtual string RenderLike(string input, string pattern, LikeMatchKind kind) =>
+        $"{input} LIKE {pattern} ESCAPE '\\'";
+
+    /// <summary>The text bound for a LIKE pattern. Default: escaped and wrapped in wildcards for <paramref name="kind"/>.</summary>
+    protected virtual string LikePatternText(string pattern, LikeMatchKind kind) =>
+        Compilation.EscapeLikePattern(pattern, kind);
 
     /// <summary>
     /// An aggregate call. <paramref name="argument"/> is the rendered argument, or null for
@@ -115,6 +120,22 @@ public abstract partial class SqlCompiler : ISqlCompiler
     protected virtual void ValidateNode(SqlExpression node)
     {
     }
+
+    /// <summary>Called for every ORDER BY expression after <see cref="ValidateNode"/> accepted its nodes.</summary>
+    protected virtual void ValidateOrdering(SqlExpression expression)
+    {
+    }
+
+    /// <summary>One ORDER BY term from its rendered expression. Default: <c>expr ASC|DESC</c>.</summary>
+    protected virtual string RenderOrderTerm(string expression, bool descending) =>
+        $"{expression}{(descending ? " DESC" : " ASC")}";
+
+    /// <summary>
+    /// Whether the dialect has the <c>DEFAULT</c> keyword in INSERT VALUES, UPDATE SET and ON CONFLICT SET.
+    /// When false, an INSERT column that is DEFAULT in every row is omitted from the column list (the
+    /// column default applies the same way) and any other DEFAULT use reaches <see cref="RenderDefault"/>.
+    /// </summary>
+    protected virtual bool SupportsDefaultKeyword => true;
 
     // ---------- entry points ----------
 
@@ -367,6 +388,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
                 {
                     ValidateGroupedItem(ordering.Expression, "ORDER BY of a grouped query");
                     ValidateTree(ordering.Expression);
+                    _compiler.ValidateOrdering(ordering.Expression);
                 }
             }
             else
@@ -377,6 +399,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
                 {
                     RequireNoAggregate(ordering.Expression, "ORDER BY");
                     ValidateTree(ordering.Expression);
+                    _compiler.ValidateOrdering(ordering.Expression);
                 }
             }
 
@@ -935,7 +958,7 @@ public abstract partial class SqlCompiler : ISqlCompiler
                 _sql.Append(string.Join(
                     ", ",
                     _query.Orderings.Select(term =>
-                        $"{RenderExpression(term.Expression)}{(term.Descending ? " DESC" : " ASC")}")));
+                        _compiler.RenderOrderTerm(RenderExpression(term.Expression), term.Descending))));
                 _captureSharedRenders = false;
             }
 
@@ -1102,7 +1125,8 @@ public abstract partial class SqlCompiler : ISqlCompiler
         {
             var rendered = _compiler.RenderLike(
                 RenderChild(node.Input),
-                RenderValue(new SqlValue(EscapeLikePattern(node.Pattern, node.Kind), typeof(string))));
+                RenderValue(new SqlValue(_compiler.LikePatternText(node.Pattern, node.Kind), typeof(string))),
+                node.Kind);
             // A null receiver must yield FALSE, not SQL UNKNOWN.
             return node.Input.CanBeNull ? $"({rendered}) IS TRUE" : rendered;
         }
