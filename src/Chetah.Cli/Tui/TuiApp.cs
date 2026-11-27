@@ -1,8 +1,8 @@
+using System.Data.Common;
 using Chetah.Cli.Interactive;
 using Chetah.Cli.Services;
 using Chetah.CodeGen;
 using Chetah.Db;
-using Npgsql;
 using Spectre.Console;
 
 namespace Chetah.Cli.Tui;
@@ -197,13 +197,21 @@ internal static class TuiApp
     {
         try
         {
-            var builder = new NpgsqlConnectionStringBuilder(connectionString);
-            return $"{builder.Host}:{builder.Port}/{builder.Database ?? builder.Username}";
+            var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            var host = Value(builder, "Host") ?? Value(builder, "Server") ?? Value(builder, "Data Source");
+            if (host is null)
+                return "invalid";
+
+            return $"{host}:{Value(builder, "Port") ?? "5432"}/"
+                + (Value(builder, "Database") ?? Value(builder, "Initial Catalog") ?? Value(builder, "Username") ?? Value(builder, "User ID"));
         }
         catch (ArgumentException)
         {
             return "invalid";
         }
+
+        static string? Value(DbConnectionStringBuilder builder, string key) =>
+            builder.TryGetValue(key, out var value) ? value?.ToString() : null;
     }
 
     private static MigrationRequest Request(ChetahProject project, MigrationCommand command, bool check = false)
@@ -370,7 +378,7 @@ internal static class TuiApp
 
         while (true)
         {
-            var table = new Table().Border(TableBorder.Rounded).AddColumn("Key").AddColumn("Value");
+            var table = new Spectre.Console.Table().Border(TableBorder.Rounded).AddColumn("Key").AddColumn("Value");
             foreach (var key in ChetahProject.Keys)
                 table.AddRow(new Text(key), new Text(project.Get(key)));
             console.Write(table);

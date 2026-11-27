@@ -4,6 +4,7 @@ namespace Chetah.Db.Tests;
 
 public class SchemaDiffTests
 {
+    private static readonly IMigrationDialect Dialect = PostgresMigrationDialect.Instance;
     private static readonly Func<string, string, Task<bool>> NoNulls = (_, _) => Task.FromResult(false);
     private static readonly Func<string, string, Task<bool>> AllNulls = (_, _) => Task.FromResult(true);
 
@@ -17,7 +18,7 @@ public class SchemaDiffTests
               "age": { "type": "integer" } } } } }
             """);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, new CatalogState([]), NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, new CatalogState([]), NoNulls);
 
         var operation = Assert.Single(plan.Operations);
         Assert.False(operation.Destructive);
@@ -41,7 +42,7 @@ public class SchemaDiffTests
             """);
         var live = Live(Table("users", ("id", "int4", true), ("age", "int4", false)));
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(2, plan.Operations.Count);
         Assert.Equal("ALTER TABLE \"users\" ADD COLUMN \"name\" text NOT NULL", plan.Operations[0].Statement);
@@ -65,7 +66,7 @@ public class SchemaDiffTests
         var live = Live(Table("books", ("id", "int4", true)));
         var probed = new List<string>();
 
-        var populated = await SchemaDiff.ComputeAsync(desired, live, NoNulls, hasRows: table =>
+        var populated = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls, hasRows: table =>
         {
             probed.Add(table);
             return Task.FromResult(true);
@@ -77,7 +78,7 @@ public class SchemaDiffTests
         Assert.False(refused.Destructive);
         Assert.Equal(["books"], probed);
 
-        var empty = await SchemaDiff.ComputeAsync(desired, live, NoNulls, hasRows: _ => Task.FromResult(false));
+        var empty = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls, hasRows: _ => Task.FromResult(false));
         Assert.Empty(empty.Blocked);
         Assert.Empty(empty.Destructive);
     }
@@ -90,7 +91,7 @@ public class SchemaDiffTests
             """);
         var live = Live(Table("users", ("adress", "text", false)));
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Collection(
             plan.Operations,
@@ -109,7 +110,7 @@ public class SchemaDiffTests
     [Fact]
     public async Task RemovedTable_IsADestructiveDrop()
     {
-        var plan = await SchemaDiff.ComputeAsync(
+        var plan = await SchemaDiff.ComputeAsync(Dialect,
             new CatalogState([]),
             Live(Table("users", ("id", "int4", true))),
             NoNulls);
@@ -122,7 +123,7 @@ public class SchemaDiffTests
     [Fact]
     public async Task WideningIsFree_NarrowingIsDestructive()
     {
-        var widened = await SchemaDiff.ComputeAsync(
+        var widened = await SchemaDiff.ComputeAsync(Dialect,
             Desired("""{ "tables": { "t": { "columns": { "c": { "type": "bigint", "nullable": false } } } } }"""),
             Live(Table("t", ("c", "int4", true))),
             NoNulls);
@@ -130,7 +131,7 @@ public class SchemaDiffTests
         Assert.Equal("ALTER TABLE \"t\" ALTER COLUMN \"c\" TYPE bigint", widening.Statement);
         Assert.False(widening.Destructive);
 
-        var narrowed = await SchemaDiff.ComputeAsync(
+        var narrowed = await SchemaDiff.ComputeAsync(Dialect,
             Desired("""{ "tables": { "t": { "columns": { "c": { "type": "integer", "nullable": false } } } } }"""),
             Live(Table("t", ("c", "int8", true))),
             NoNulls);
@@ -143,12 +144,12 @@ public class SchemaDiffTests
         var desired = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "text", "nullable": false } } } } }""");
         var live = Live(Table("t", ("c", "text", false)));
 
-        var clean = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var clean = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
         Assert.False(Assert.Single(clean.Operations).Destructive);
         Assert.Empty(clean.Blocked);
 
         // Confirming cannot help: PostgreSQL rejects the statement with 23502 while NULLs remain.
-        var refused = Assert.Single((await SchemaDiff.ComputeAsync(desired, live, AllNulls)).Blocked);
+        var refused = Assert.Single((await SchemaDiff.ComputeAsync(Dialect, desired, live, AllNulls)).Blocked);
         Assert.Equal("ALTER TABLE \"t\" ALTER COLUMN \"c\" SET NOT NULL", refused.Statement);
         Assert.Contains("already contains NULLs", refused.Refusal);
         Assert.False(refused.Destructive);
@@ -160,7 +161,7 @@ public class SchemaDiffTests
         var desired = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "text" } } } } }""");
         var live = Live(Table("t", ("c", "text", true)));
 
-        var operation = Assert.Single((await SchemaDiff.ComputeAsync(desired, live, AllNulls)).Operations);
+        var operation = Assert.Single((await SchemaDiff.ComputeAsync(Dialect, desired, live, AllNulls)).Operations);
         Assert.Equal("ALTER TABLE \"t\" ALTER COLUMN \"c\" DROP NOT NULL", operation.Statement);
         Assert.False(operation.Destructive);
     }
@@ -169,7 +170,7 @@ public class SchemaDiffTests
     public async Task MatchingCatalog_ProducesNoOperations()
     {
         var desired = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "uuid" } } } } }""");
-        var plan = await SchemaDiff.ComputeAsync(desired, Live(Table("t", ("c", "uuid", false))), NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, Live(Table("t", ("c", "uuid", false))), NoNulls);
 
         Assert.True(plan.IsEmpty);
         Assert.Empty(plan.Destructive);
@@ -192,7 +193,7 @@ public class SchemaDiffTests
             Indexes = [new IndexState("idx_users_email", "users", ["email"], false)],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[] { OperationKinds.DropConstraint, OperationKinds.DropIndex, OperationKinds.DropColumn },
@@ -210,7 +211,7 @@ public class SchemaDiffTests
     [Fact]
     public async Task CreateTable_DeclaresPrimaryKeyAndUniqueConstraints()
     {
-        var plan = await SchemaDiff.ComputeAsync(
+        var plan = await SchemaDiff.ComputeAsync(Dialect,
             Desired("""
                 { "tables": { "t": {
                   "primaryKey": { "columns": ["a", "b"] },
@@ -255,7 +256,7 @@ public class SchemaDiffTests
             Table("roles", ("id", "int4", true)),
             Table("users", ("id", "int4", true), ("role_id", "int4", false)));
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[]
@@ -277,7 +278,7 @@ public class SchemaDiffTests
             Indexes = [new IndexState("idx_whatever", "users", ["role_id"], false)],
         };
 
-        var unchanged = await SchemaDiff.ComputeAsync(desired, matching, NoNulls);
+        var unchanged = await SchemaDiff.ComputeAsync(Dialect, desired, matching, NoNulls);
         Assert.True(unchanged.IsEmpty);
     }
 
@@ -300,7 +301,7 @@ public class SchemaDiffTests
             ],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[]
@@ -321,7 +322,7 @@ public class SchemaDiffTests
             """);
         var live = Live(new TableState("t", [new ColumnState("a", "int4", true, Identity: true)]));
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[]
@@ -361,7 +362,7 @@ public class SchemaDiffTests
             },
             []);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls, identities);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls, identities);
 
         // The objects moved with the table: re-adding them would fail as a duplicate.
         Assert.Equal(
@@ -390,7 +391,7 @@ public class SchemaDiffTests
             },
             []);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls, identities);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls, identities);
 
         Assert.Equal(
             "ALTER TABLE \"t\" RENAME COLUMN \"code_old\" TO \"code\"",
@@ -426,7 +427,7 @@ public class SchemaDiffTests
             ],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[]
@@ -453,7 +454,7 @@ public class SchemaDiffTests
             Constraints = [new ConstraintState($"{child}_fkey", "f", child, ["id"], parent, ["id"])],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         // No cycle, so the foreign key is not dropped separately: the table that owns it goes first.
         Assert.DoesNotContain(plan.Operations, operation => operation.Target!.Kind == OperationKinds.DropConstraint);
@@ -480,7 +481,7 @@ public class SchemaDiffTests
             ],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         // No table order can satisfy both references, so the constraints are dropped explicitly —
         // the same objects the table drop would remove, and never by CASCADE.
@@ -511,7 +512,7 @@ public class SchemaDiffTests
             Indexes = [new IndexState("t_a_key", "t", ["b"], true)],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         var kinds = plan.Operations.Select(operation => operation.Target!.Kind).ToArray();
         Assert.True(
@@ -542,7 +543,7 @@ public class SchemaDiffTests
             ],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         // The file keeps a foreign key onto a column that would stop being unique: nothing can be
         // applied, so the key drop is refused with the constraint named.
@@ -575,7 +576,7 @@ public class SchemaDiffTests
             Indexes = [new IndexState("parent_a_idx", "parent", ["a"], true)],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         // The unique constraint still backs the foreign key, so the duplicate index is safe to drop.
         var indexDrop = Assert.Single(plan.Operations, operation => operation.Target!.Kind == OperationKinds.DropIndex);
@@ -593,7 +594,7 @@ public class SchemaDiffTests
             Constraints = [new ConstraintState("t_other_fkey", "f", "t", ["id"], "other.x", ["id"])],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         // The target is outside this schema and is not being dropped: the table drop removes the
         // constraint with it, so no extra statement is needed.
@@ -612,7 +613,7 @@ public class SchemaDiffTests
             Indexes = [new IndexState("t_a_key", "t", ["a"], true)],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[] { OperationKinds.DropIndex, OperationKinds.AddConstraint },
@@ -643,7 +644,7 @@ public class SchemaDiffTests
             ],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         var drops = plan.Operations
             .Where(operation => operation.Target!.Kind == OperationKinds.DropConstraint)
@@ -674,7 +675,7 @@ public class SchemaDiffTests
             Indexes = [new IndexState("parent_a_idx", "parent", ["a"], true)],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         var drop = Assert.Single(plan.Operations, operation => operation.Target!.Kind == OperationKinds.DropIndex);
         Assert.True(drop.Blocked);
@@ -697,7 +698,7 @@ public class SchemaDiffTests
             Indexes = [new IndexState("parent_a_idx", "parent", ["a"], true)],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[] { OperationKinds.DropConstraint, OperationKinds.DropIndex },
@@ -723,7 +724,7 @@ public class SchemaDiffTests
             ],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.Equal(
             new[] { "DROP TABLE \"z_low\"", "DROP TABLE \"m_mid\"", "DROP TABLE \"a_top\"" },
@@ -747,7 +748,7 @@ public class SchemaDiffTests
             Constraints = [new ConstraintState("child_fkey", "f", "child", ["parent_id"], "parent", ["id"])],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         var drop = Assert.Single(plan.Operations, operation => operation.Target!.Kind == OperationKinds.DropTable);
         Assert.True(drop.Blocked);
@@ -761,25 +762,25 @@ public class SchemaDiffTests
         var live = Live(Table("t", ("c", "varchar(100)", false)));
 
         var same = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "varchar(100)" } } } } }""");
-        Assert.True((await SchemaDiff.ComputeAsync(same, live, NoNulls)).IsEmpty);
+        Assert.True((await SchemaDiff.ComputeAsync(Dialect, same, live, NoNulls)).IsEmpty);
 
         var wider = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "varchar(200)" } } } } }""");
-        var widening = Assert.Single((await SchemaDiff.ComputeAsync(wider, live, NoNulls)).Operations);
+        var widening = Assert.Single((await SchemaDiff.ComputeAsync(Dialect, wider, live, NoNulls)).Operations);
         Assert.Equal("ALTER TABLE \"t\" ALTER COLUMN \"c\" TYPE varchar(200)", widening.Statement);
         Assert.False(widening.Destructive);
 
         var narrower = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "varchar(50)" } } } } }""");
-        Assert.True((await SchemaDiff.ComputeAsync(narrower, live, NoNulls)).Operations.Single().Destructive);
+        Assert.True((await SchemaDiff.ComputeAsync(Dialect, narrower, live, NoNulls)).Operations.Single().Destructive);
 
         // Dropping the modifier is a change too, not a silent match.
         var unmodified = Desired("""{ "tables": { "t": { "columns": { "c": { "type": "varchar" } } } } }""");
-        Assert.True((await SchemaDiff.ComputeAsync(unmodified, live, NoNulls)).Operations.Single().Destructive);
+        Assert.True((await SchemaDiff.ComputeAsync(Dialect, unmodified, live, NoNulls)).Operations.Single().Destructive);
 
         var timestamp = Live(Table("t", ("at", "timestamp", false)));
         var precision = Desired("""{ "tables": { "t": { "columns": { "at": { "type": "timestamp(3)" } } } } }""");
         Assert.Equal(
             "ALTER TABLE \"t\" ALTER COLUMN \"at\" TYPE timestamp(3)",
-            (await SchemaDiff.ComputeAsync(precision, timestamp, NoNulls)).Operations.Single().Statement);
+            (await SchemaDiff.ComputeAsync(Dialect, precision, timestamp, NoNulls)).Operations.Single().Statement);
     }
 
     [Theory]
@@ -820,12 +821,12 @@ public class SchemaDiffTests
         ]);
 
         var same = Desired("""{ "tables": { "t": { "columns": { "at": { "type": "timestamp", "default": { "sql": "'2020-01-01 10:00'::date" } } } } } }""");
-        Assert.True((await SchemaDiff.ComputeAsync(same, live, NoNulls, identities)).IsEmpty);
+        Assert.True((await SchemaDiff.ComputeAsync(Dialect, same, live, NoNulls, identities)).IsEmpty);
 
         // Same normalized text, different value: the cast truncates the time, so dropping it must
         // not be invisible just because normalization strips casts.
         var withoutCast = Desired("""{ "$schema": "./chetah.schema.json", "tables": { "t": { "columns": { "at": { "type": "timestamp", "default": "2020-01-01 10:00" } } } } }""");
-        var plan = await SchemaDiff.ComputeAsync(withoutCast, live, NoNulls, identities);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, withoutCast, live, NoNulls, identities);
         Assert.Equal(
             "ALTER TABLE \"t\" ALTER COLUMN \"at\" SET DEFAULT '2020-01-01 10:00'",
             Assert.Single(plan.Operations).Statement);
@@ -840,7 +841,7 @@ public class SchemaDiffTests
               "at": { "type": "timestamp", "default": { "sql": "'2020-01-01 10:00'::date" } } } } } }
             """);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, new CatalogState([]), NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, new CatalogState([]), NoNulls);
         var create = Assert.Single(plan.Operations).Statement;
 
         // The comparison form would have merged the spaces and dropped the cast; DDL must not.
@@ -853,7 +854,7 @@ public class SchemaDiffTests
               "note": { "type": "text", "default": "a  b" },
               "at": { "type": "timestamp", "nullable": false } } } } }
             """);
-        var statements = (await SchemaDiff.ComputeAsync(altered, live, NoNulls)).Operations
+        var statements = (await SchemaDiff.ComputeAsync(Dialect, altered, live, NoNulls)).Operations
             .Select(operation => operation.Statement)
             .ToArray();
         Assert.Contains("ALTER TABLE \"t\" ALTER COLUMN \"note\" SET DEFAULT 'a  b'", statements);
@@ -874,12 +875,12 @@ public class SchemaDiffTests
             },
             []);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls, identities);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls, identities);
         Assert.True(plan.IsEmpty);
 
         // Changing the declaration is still a change.
         var changed = Desired("""{ "tables": { "t": { "columns": { "a": { "type": "integer", "default": { "sql": "now()" } } } } } }""");
-        var rewrite = await SchemaDiff.ComputeAsync(changed, live, NoNulls, identities);
+        var rewrite = await SchemaDiff.ComputeAsync(Dialect, changed, live, NoNulls, identities);
         var operation = Assert.Single(rewrite.Operations);
         Assert.Equal("ALTER TABLE \"t\" ALTER COLUMN \"a\" SET DEFAULT now()", operation.Statement);
 
@@ -887,7 +888,7 @@ public class SchemaDiffTests
         var drifted = new CatalogState([
             new TableState("t", [new ColumnState("a", "int4", false, "5")]),
         ]);
-        var drift = await SchemaDiff.ComputeAsync(desired, drifted, NoNulls, identities);
+        var drift = await SchemaDiff.ComputeAsync(Dialect, desired, drifted, NoNulls, identities);
         Assert.Single(drift.Operations);
     }
 
@@ -900,7 +901,7 @@ public class SchemaDiffTests
             new TableState("t", [new ColumnState("a", "text", false, Defaults.Normalize("'active'::text"))]),
         ]);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.True(plan.IsEmpty);
     }
@@ -913,7 +914,7 @@ public class SchemaDiffTests
             ForeignObjects = [new ForeignObject("users", "id", "constraint", "users_pkey")],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(new CatalogState([]), live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, new CatalogState([]), live, NoNulls);
 
         Assert.True(Assert.Single(plan.Operations).Blocked);
         Assert.Single(plan.Blocked);
@@ -922,7 +923,7 @@ public class SchemaDiffTests
     [Fact]
     public async Task DropTable_WithoutAttachedObjects_StaysAllowed()
     {
-        var plan = await SchemaDiff.ComputeAsync(
+        var plan = await SchemaDiff.ComputeAsync(Dialect,
             new CatalogState([]),
             Live(Table("users", ("id", "int4", true))),
             NoNulls);

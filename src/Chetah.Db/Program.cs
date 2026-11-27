@@ -1,5 +1,4 @@
 using Chetah.CodeGen;
-using Npgsql;
 
 namespace Chetah.Db;
 
@@ -80,8 +79,9 @@ public static class Program
         }
 
         migrationsDirectory ??= Path.Combine(Path.GetDirectoryName(Path.GetFullPath(schemaPath))!, "migrations");
+        var provider = new PostgresMigrationProvider(connectionString);
         var runner = new MigrationRunner(
-            connectionString,
+            provider,
             schemaPath,
             migrationsDirectory,
             Console.Out,
@@ -100,7 +100,7 @@ public static class Program
                 _ => await runner.ApplyAsync(parsed.Schema!),
             };
         }
-        catch (NpgsqlException exception)
+        catch (Exception exception) when (provider.Errors.IsDatabaseError(exception))
         {
             Console.Error.WriteLine($"Database error: {exception.Message}");
             return 1;

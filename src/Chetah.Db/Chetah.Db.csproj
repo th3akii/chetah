@@ -10,17 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Chetah.CodeGen\Chetah.CodeGen.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Npgsql" Version="10.0.3" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="Chetah.Db.Tests" />
-    <InternalsVisibleTo Include="chetah" />
-    <InternalsVisibleTo Include="Chetah.Cli.Tests" />
+    <ProjectReference Include="..\Chetah.Core\Chetah.Core.csproj" />
+    <ProjectReference Include="..\Chetah.Postgres\Chetah.Postgres.csproj" />
   </ItemGroup>
 
 </Project>

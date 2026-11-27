@@ -99,7 +99,7 @@ public class AuditEndToEndTests
         }
 
         internal MigrationRunner Runner() =>
-            new(ConnectionString, SchemaPath, MigrationsDirectory, new StringWriter(), _ => true);
+            new(new PostgresMigrationProvider(ConnectionString), SchemaPath, MigrationsDirectory, new StringWriter(), _ => true);
 
         internal async Task<object?> ScalarAsync(string sql)
         {

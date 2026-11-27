@@ -1,7 +1,6 @@
 using System.Text;
 using Chetah.CodeGen;
 using Chetah.Db;
-using Npgsql;
 
 namespace Chetah.Cli.Services;
 
@@ -93,6 +92,7 @@ internal static class MigrationService
 
         var log = new LogWriter(live);
         var report = new MigrationReport();
+        var provider = new PostgresMigrationProvider(request.ConnectionString);
 
         try
         {
@@ -101,7 +101,7 @@ internal static class MigrationService
                 return Failed($"Error in {request.SchemaPath}: {parsed.Error}");
 
             var runner = new MigrationRunner(
-                request.ConnectionString,
+                provider,
                 request.SchemaPath,
                 request.MigrationsDirectory,
                 log,
@@ -130,7 +130,7 @@ internal static class MigrationService
         {
             return new MigrationResult(ExitCodes.Canceled, "Canceled.", log.Lines(), report);
         }
-        catch (NpgsqlException exception)
+        catch (Exception exception) when (provider.Errors.IsDatabaseError(exception))
         {
             return Failed($"Database error: {exception.Message}");
         }
@@ -142,9 +142,9 @@ internal static class MigrationService
         {
             return Failed($"I/O error: {exception.Message}");
         }
-        catch (ArgumentException exception)
+        catch (Exception exception) when (provider.Errors.IsInvalidConnectionString(exception))
         {
-            // Npgsql rejects a malformed connection string with ArgumentException before connecting.
+            // The provider rejects a malformed connection string with ArgumentException before connecting.
             return new MigrationResult(ExitCodes.Usage, $"Invalid connection string: {exception.Message}", log.Lines(), report);
         }
 

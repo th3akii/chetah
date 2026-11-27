@@ -1,6 +1,6 @@
+using System.Data.Common;
 using System.Globalization;
 using Chetah.CodeGen;
-using Npgsql;
 
 namespace Chetah.Db;
 
@@ -46,56 +46,12 @@ internal sealed class MigrationReport
 }
 
 /// <summary>Runs the three commands: <c>diff</c> prints the catalog comparison, <c>apply</c> records
-/// and executes it in one transaction, and <c>repair</c> replaces a migration that failed.</summary>
+/// and executes it in one transaction, and <c>repair</c> replaces a migration that failed. The
+/// sequence is provider-neutral; catalog reading, DDL spelling, metadata storage, locking and
+/// transactions come from the <see cref="IMigrationProvider"/>.</summary>
 internal sealed class MigrationRunner
 {
-    private const string CreateStateTable = """
-        CREATE TABLE IF NOT EXISTS "chetah"."migrations" (
-            id bigserial NOT NULL,
-            hash text NOT NULL,
-            name text NOT NULL,
-            applied_at timestamptz NOT NULL DEFAULT now()
-        )
-        """;
-
-    /// <summary>Identity registry: one row per object Chetah ever declared, with dropped rows kept as
-    /// tombstones. Stored instead of a counter so an id cannot be reissued twice, and one live row per
-    /// <c>(kind, parent, name)</c> so a name cannot be tracked by two identities.</summary>
-    private const string CreateObjectsTable = """
-        CREATE TABLE IF NOT EXISTS "chetah"."objects" (
-            id bigint NOT NULL,
-            kind text NOT NULL,
-            table_id bigint,
-            name text NOT NULL,
-            dropped_at timestamptz,
-            CONSTRAINT objects_kind_check CHECK (kind IN ('table', 'column')),
-            CONSTRAINT objects_parent_check CHECK ((kind = 'table') = (table_id IS NULL))
-        );
-
-        -- Column ids are scoped to their table, so the identity key is (kind, parent, id): the same
-        -- number may name a column in two different tables. Registries written before that change
-        -- carried a global primary key on id, which is dropped here.
-        ALTER TABLE "chetah"."objects" DROP CONSTRAINT IF EXISTS "objects_pkey";
-
-        CREATE UNIQUE INDEX IF NOT EXISTS "objects_scoped_id"
-            ON "chetah"."objects" (kind, coalesce(table_id, 0), id);
-
-        CREATE UNIQUE INDEX IF NOT EXISTS "objects_live_name"
-            ON "chetah"."objects" (kind, coalesce(table_id, 0), name)
-            WHERE dropped_at IS NULL;
-
-        ALTER TABLE "chetah"."objects" ADD COLUMN IF NOT EXISTS declared_default text;
-        ALTER TABLE "chetah"."objects" ADD COLUMN IF NOT EXISTS applied_default text;
-        """;
-
-    /// <summary>Session-level advisory lock key. Every command takes it, so two runs against one
-    /// database cannot both plan from the same state, both allocate the same identity, or both write
-    /// the same migration. Released when the run ends; a crashed run releases it with its session.</summary>
-    private const long MigrationLockKey = 0x6368_6574_6168;
-
-    private const int LockTimeoutMs = 30_000;
-
-    private readonly string _connectionString;
+    private readonly IMigrationProvider _provider;
     private readonly string _schemaPath;
     private readonly IReadOnlySet<string> _dropAdd;
     private readonly MigrationStore _store;
@@ -106,8 +62,8 @@ internal sealed class MigrationRunner
     private readonly bool _check;
     private readonly MigrationReport _report;
     private readonly string _repairCommand;
-    private string _schema = "";
 
+    /// <param name="provider">Catalog, DDL, metadata storage, lock and transaction strategy.</param>
     /// <param name="schemaPath">The schema file itself: the tool writes missing <c>"$id"</c> members
     /// back into it, because that is where identity has to survive a rename.</param>
     /// <param name="confirm">Destructive confirmation gate; called only when the plan contains
@@ -124,7 +80,7 @@ internal sealed class MigrationRunner
     /// <param name="repairCommand">The front end's repair command, suggested when a failed migration
     /// cannot be recovered without input; the schema and migrations paths are appended.</param>
     public MigrationRunner(
-        string connectionString,
+        IMigrationProvider provider,
         string schemaPath,
         string migrationsDirectory,
         TextWriter output,
@@ -136,7 +92,7 @@ internal sealed class MigrationRunner
         MigrationReport? report = null,
         string repairCommand = "chetah-db repair")
     {
-        _connectionString = connectionString;
+        _provider = provider;
         _schemaPath = schemaPath;
         _dropAdd = dropAdd ?? new HashSet<string>(StringComparer.Ordinal);
         _store = new MigrationStore(migrationsDirectory);
@@ -152,15 +108,15 @@ internal sealed class MigrationRunner
     /// <summary>Runs a command, holding the migration lock unless the run is read-only. Acquisition
     /// and release bracket the body, so a pooled session never keeps the lock after the run.</summary>
     private async Task<int> WithLockAsync(
-        Func<NpgsqlConnection, CancellationToken, Task<int>> body,
+        Func<DbConnection, CancellationToken, Task<int>> body,
         CancellationToken cancellationToken)
     {
-        await using var connection = await OpenAsync(cancellationToken);
+        await using var connection = await _provider.OpenAsync(cancellationToken);
 
         // A read-only run changes nothing, so it needs no lock: in CI it must not queue behind a
         // migration, and it must not make anything wait on it.
         if (!_check)
-            await AcquireLockAsync(connection, cancellationToken);
+            await _provider.AcquireLockAsync(connection, cancellationToken);
 
         try
         {
@@ -169,37 +125,7 @@ internal sealed class MigrationRunner
         finally
         {
             if (!_check)
-                await ReleaseLockAsync(connection);
-        }
-    }
-
-    private static async Task AcquireLockAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
-    {
-        for (var waited = 0; waited <= LockTimeoutMs; waited += 200)
-        {
-            await using var command = new NpgsqlCommand("SELECT pg_try_advisory_lock($1)", connection);
-            command.Parameters.Add(new NpgsqlParameter { Value = MigrationLockKey });
-            if ((bool)(await command.ExecuteScalarAsync(cancellationToken))!)
-                return;
-
-            await Task.Delay(200, cancellationToken);
-        }
-
-        throw new InvalidOperationException(
-            "Another migration run holds the migration lock on this database. Nothing was executed; retry when it finishes.");
-    }
-
-    private static async Task ReleaseLockAsync(NpgsqlConnection connection)
-    {
-        try
-        {
-            await using var command = new NpgsqlCommand("SELECT pg_advisory_unlock($1)", connection);
-            command.Parameters.Add(new NpgsqlParameter { Value = MigrationLockKey });
-            await command.ExecuteScalarAsync();
-        }
-        catch (NpgsqlException)
-        {
-            // The session ended, which released the lock anyway.
+                await _provider.ReleaseLockAsync(connection);
         }
     }
 
@@ -225,7 +151,7 @@ internal sealed class MigrationRunner
     /// clear stop.</summary>
     private bool RefuseUnsupported(Schema schema)
     {
-        var problems = SchemaCapabilities.Unsupported(schema);
+        var problems = _provider.Dialect.Unsupported(schema);
         if (problems.Count == 0)
             return false;
 
@@ -241,7 +167,7 @@ internal sealed class MigrationRunner
     private static string Refusal(Operation operation) => MigrationReport.Refusal(operation);
 
     private async Task<int> DiffCoreAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         Schema schema,
         CancellationToken cancellationToken)
     {
@@ -250,7 +176,7 @@ internal sealed class MigrationRunner
 
         // A read-only run reports a history problem but does not act on it; --check turns it into a
         // failing exit code so CI notices before anything is applied.
-        var history = History(_store.ReadJournal(), await ReadAppliedAsync(connection, cancellationToken));
+        var history = History(_store.ReadJournal(), await _provider.ReadAppliedAsync(connection, cancellationToken));
         if (history.Conflicts.Count > 0)
         {
             foreach (var problem in history.Conflicts)
@@ -276,7 +202,7 @@ internal sealed class MigrationRunner
         else
             await PersistIdentitiesAsync(schema, ids, cancellationToken);
 
-        var plan = await ComputePlanAsync(connection, SchemaCatalog.FromSchema(schema), identities, cancellationToken);
+        var plan = await ComputePlanAsync(connection, _provider.Dialect.DesiredCatalog(schema), identities, cancellationToken);
 
         _report.Record(plan);
         _report.ChangesPending = !plan.IsEmpty;
@@ -309,18 +235,17 @@ internal sealed class MigrationRunner
     }
 
     private async Task<int> ApplyCoreAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         Schema schema,
         CancellationToken cancellationToken)
     {
         if (RefuseUnsupported(schema))
             return 1;
 
-        await EnsureInternalSchemaAsync(connection, cancellationToken);
-        await ExecuteAsync(connection, null, CreateStateTable, cancellationToken);
+        await _provider.EnsureMetadataAsync(connection, cancellationToken);
 
         var journal = _store.ReadJournal();
-        var applied = await ReadAppliedAsync(connection, cancellationToken);
+        var applied = await _provider.ReadAppliedAsync(connection, cancellationToken);
 
         // Checked before identities are resolved or written: a database whose history this checkout
         // does not know is not something to build on.
@@ -378,7 +303,7 @@ internal sealed class MigrationRunner
             break;
         }
 
-        var desired = SchemaCatalog.FromSchema(schema);
+        var desired = _provider.Dialect.DesiredCatalog(schema);
 
         // Identity is resolved before anything runs: every statement this command executes, replayed
         // or new, records identities in the registry, and that registry must describe the schema
@@ -467,21 +392,21 @@ internal sealed class MigrationRunner
             applied[entry.Id] = entry.Hash;
         }
 
-        var live = await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken);
+        var live = await _provider.ReadCatalogAsync(connection, cancellationToken);
 
         // A baseline describes an adopted database once. Another checkout sharing the database must
         // not add its own copy of that same record.
         if (journal.Entries.Count == 0 && live.Tables.Count > 0 && applied.Count == 0)
         {
             var baseline = _store.Write(Stamp(), "baseline", [], live);
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-            await RecordAsync(connection, transaction, baseline, cancellationToken);
-            await IdentityRegistry.SynchronizeAsync(
+            await using var transaction = await _provider.BeginTransactionAsync(connection, cancellationToken);
+            await _provider.RecordAppliedAsync(connection, transaction, baseline, cancellationToken);
+            await _provider.SynchronizeIdentitiesAsync(
                 connection,
                 transaction,
                 desired,
                 ids,
-                PostgresCatalog.DefaultsOf(live),
+                CatalogDefaults.Of(live),
                 registry,
                 cancellationToken,
                 recordDeclarations: false);
@@ -493,7 +418,7 @@ internal sealed class MigrationRunner
         // Planning on the identities from before would compare each default against a record that
         // no longer describes the column, and a default PostgreSQL rewrites (`'true'` → `true`) would
         // come back as a redundant SET DEFAULT migration.
-        registry = await IdentityRegistry.ReadAsync(connection, null, cancellationToken);
+        registry = await _provider.ReadIdentitiesAsync(connection, null, cancellationToken);
         identities = Identity.Resolve(schema, ids, registry, _dropAdd);
 
         var plan = await ComputePlanAsync(connection, desired, identities, cancellationToken);
@@ -580,18 +505,17 @@ internal sealed class MigrationRunner
     }
 
     private async Task<int> RepairCoreAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         Schema schema,
         CancellationToken cancellationToken)
     {
         if (RefuseUnsupported(schema))
             return 1;
 
-        await EnsureInternalSchemaAsync(connection, cancellationToken);
-        await ExecuteAsync(connection, null, CreateStateTable, cancellationToken);
+        await _provider.EnsureMetadataAsync(connection, cancellationToken);
 
         var journal = _store.ReadJournal();
-        var applied = await ReadAppliedAsync(connection, cancellationToken);
+        var applied = await _provider.ReadAppliedAsync(connection, cancellationToken);
 
         var history = History(journal, applied);
         if (history.Conflicts.Count > 0)
@@ -626,7 +550,7 @@ internal sealed class MigrationRunner
             _output.WriteLine();
         }
 
-        var desired = SchemaCatalog.FromSchema(schema);
+        var desired = _provider.Dialect.DesiredCatalog(schema);
         var (ids, identities, registry) = await ResolveIdentitiesAsync(connection, schema, cancellationToken);
         if (!identities.CanApply)
             return RefuseIdentity(identities);
@@ -654,22 +578,23 @@ internal sealed class MigrationRunner
     }
 
     private async Task<MigrationPlan> ComputePlanAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         CatalogState desired,
         ResolvedIdentities identities,
         CancellationToken cancellationToken) =>
         await SchemaDiff.ComputeAsync(
+            _provider.Dialect,
             desired,
-            await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken),
-            (table, column) => HasNullsAsync(connection, _schema, table, column, cancellationToken),
+            await _provider.ReadCatalogAsync(connection, cancellationToken),
+            (table, column) => _provider.HasNullsAsync(connection, table, column, cancellationToken),
             identities,
-            table => HasRowsAsync(connection, _schema, table, cancellationToken));
+            table => _provider.HasRowsAsync(connection, table, cancellationToken));
 
     /// <summary>Prints what differs between the previous migration's snapshot and the live catalog.
     /// A failed migration's transaction rolled back, so the database must still look exactly like the
     /// state the previous migration left. Anything else is drift the repair must not plan over.</summary>
     private async Task<bool> VerifyPendingRolledBackAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         Journal journal,
         JournalEntry entry,
         CancellationToken cancellationToken)
@@ -705,10 +630,11 @@ internal sealed class MigrationRunner
         }
 
         var drift = await SchemaDiff.ComputeAsync(
+            _provider.Dialect,
             expected,
-            await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken),
-            (table, column) => HasNullsAsync(connection, _schema, table, column, cancellationToken),
-            RecordedDefaults(await IdentityRegistry.ReadAsync(connection, null, cancellationToken)));
+            await _provider.ReadCatalogAsync(connection, cancellationToken),
+            (table, column) => _provider.HasNullsAsync(connection, table, column, cancellationToken),
+            RecordedDefaults(await _provider.ReadIdentitiesAsync(connection, null, cancellationToken)));
 
         if (drift.IsEmpty)
             return true;
@@ -742,7 +668,7 @@ internal sealed class MigrationRunner
     /// <summary>Replaces a pending entry and applies it through the normal transaction. Returns the
     /// repaired entry only when it was applied; any failure leaves the entry pending and recoverable.</summary>
     private async Task<JournalEntry?> RepairPendingAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         JournalEntry entry,
         MigrationPlan plan,
         CatalogState desired,
@@ -818,11 +744,11 @@ internal sealed class MigrationRunner
     /// <summary>Matches declared objects to recorded identities. Nothing is written: a run that ends
     /// in a refusal must not have touched the schema file.</summary>
     private async Task<(SchemaIds Ids, ResolvedIdentities Identities, IdentityRegistry Registry)> ResolveIdentitiesAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         Schema schema,
         CancellationToken cancellationToken)
     {
-        var registry = await IdentityRegistry.ReadAsync(connection, null, cancellationToken);
+        var registry = await _provider.ReadIdentitiesAsync(connection, null, cancellationToken);
         var ids = SchemaFile.ResolveIds(schema, registry);
         return (ids, Identity.Resolve(schema, ids, registry, _dropAdd), registry);
     }
@@ -933,7 +859,7 @@ internal sealed class MigrationRunner
     /// rows (NOT NULL without a fill) against the current catalog, and ask before executing anything
     /// destructive; a hash match alone proves nothing about the live state.</summary>
     private async Task<bool> ValidatePendingAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         JournalEntry entry,
         CancellationToken cancellationToken)
     {
@@ -955,7 +881,7 @@ internal sealed class MigrationRunner
         // dependent of a later one.
         if (entry.Operations.Any(operation => operation.Kind is OperationKinds.DropColumn or OperationKinds.DropTable))
         {
-            var live = await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken);
+            var live = await _provider.ReadCatalogAsync(connection, cancellationToken);
             var removed = new HashSet<(string Table, string Name)>();
 
             // PostgreSQL takes a dropped table's own keys and indexes with it, so the entry never drops
@@ -978,6 +904,7 @@ internal sealed class MigrationRunner
                     continue;
 
                 var dependents = SchemaDiff.ReplayDependents(
+                    _provider.Dialect,
                     live,
                     operation.Table,
                     operation.Kind == OperationKinds.DropTable ? null : operation.Column,
@@ -1020,7 +947,7 @@ internal sealed class MigrationRunner
     /// table: the checks a fresh plan makes. Objects the entry renames first are not in the catalog
     /// under their new names and are left to the transaction.</summary>
     private async Task<(string Statement, string Reason)?> ReplayRefusalAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         string id,
         IReadOnlyList<JournalOperation> recorded,
         CancellationToken cancellationToken)
@@ -1031,7 +958,7 @@ internal sealed class MigrationRunner
         if (operations.Length == 0)
             return null;
 
-        var live = await PostgresCatalog.ReadAsync(connection, _schema, cancellationToken);
+        var live = await _provider.ReadCatalogAsync(connection, cancellationToken);
         var snapshot = _store.ReadSnapshot(id);
         foreach (var operation in operations)
         {
@@ -1042,133 +969,25 @@ internal sealed class MigrationRunner
                 && table.Column(column) is null
                 && snapshot?.Table(operation.Table)?.Column(column) is { } added
                 && SchemaDiff.NeedsFill(added)
-                && await HasRowsAsync(connection, _schema, operation.Table, cancellationToken))
-                return (operation.Statement, SchemaDiff.AddNotNullRefusal(operation.Table));
+                && await _provider.HasRowsAsync(connection, operation.Table, cancellationToken))
+                return (operation.Statement, _provider.Dialect.AddNotNullRefusal(operation.Table));
 
             if (operation.Kind == OperationKinds.SetNotNull
                 && table.Column(column) is not null
-                && await HasNullsAsync(connection, _schema, operation.Table, column, cancellationToken))
-                return (operation.Statement, SchemaDiff.SetNotNullRefusal(operation.Table, column));
+                && await _provider.HasNullsAsync(connection, operation.Table, column, cancellationToken))
+                return (operation.Statement, _provider.Dialect.SetNotNullRefusal(operation.Table, column));
         }
 
         return null;
     }
 
-    private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
-    {
-        var connection = new NpgsqlConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
-
-        // Skip Chetah's own schema: it may be on the search path (a role named `chetah` puts it
-        // first), and application objects never live there.
-        await using var command = new NpgsqlCommand(
-            $"""
-            SELECT s
-            FROM unnest(current_schemas(false)) WITH ORDINALITY AS t(s, i)
-            WHERE s <> 'chetah'
-            ORDER BY i
-            LIMIT 1
-            """,
-            connection);
-        var schema = await command.ExecuteScalarAsync(cancellationToken);
-        if (schema is null or DBNull)
-        {
-            await connection.DisposeAsync();
-            throw new InvalidOperationException(
-                "The connection's search path resolves to no application schema. "
-                + "Point it at a schema that exists; Chetah's own \"chetah\" schema is not a candidate.");
-        }
-
-        _schema = (string)schema;
-
-        // Recorded SQL uses unqualified object names, so the connection must resolve exactly one
-        // application schema: the one the plan was computed against. Without this, a role-named
-        // schema on the search path could capture objects Chetah creates.
-        await using (var pin = new NpgsqlCommand($"SET search_path TO {SchemaDiff.Quote(_schema)}", connection))
-            await pin.ExecuteNonQueryAsync(cancellationToken);
-
-        return connection;
-    }
-
-    /// <summary>Creates the internal schema and moves an applied-state table from before the move
-    /// into it, so an existing database keeps its migration history and ids.
-    /// <para>One transaction: a run interrupted between SET SCHEMA and RENAME would leave the history
-    /// stranded as <c>"chetah"."chetah_migrations"</c>, the next run would see no state table and
-    /// create an empty one, and every journal entry would look unapplied.</para></summary>
-    private async Task EnsureInternalSchemaAsync(
-        NpgsqlConnection connection,
-        CancellationToken cancellationToken)
-    {
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        await ExecuteAsync(
-            connection,
-            transaction,
-            $"CREATE SCHEMA IF NOT EXISTS {PostgresCatalog.InternalSchema}",
-            cancellationToken);
-
-        await ExecuteAsync(connection, transaction, CreateObjectsTable, cancellationToken);
-
-        var renamed = await RelationExistsAsync(
-            connection, transaction, PostgresCatalog.InternalSchemaName, "migrations", cancellationToken);
-        var stranded = await RelationExistsAsync(
-            connection, transaction, PostgresCatalog.InternalSchemaName, PostgresCatalog.LegacyStateTable, cancellationToken);
-        var legacy = await RelationExistsAsync(
-            connection, transaction, _schema, PostgresCatalog.LegacyStateTable, cancellationToken);
-
-        if (!renamed && stranded && legacy)
-            throw new InvalidOperationException(
-                $"Both \"{_schema}\".\"{PostgresCatalog.LegacyStateTable}\" and "
-                + $"\"{PostgresCatalog.InternalSchemaName}\".\"{PostgresCatalog.LegacyStateTable}\" exist. "
-                + "Merge them by hand before rerunning; Chetah will not guess which history is authoritative.");
-
-        if (!renamed && (stranded || legacy))
-        {
-            if (!stranded)
-                await ExecuteAsync(
-                    connection,
-                    transaction,
-                    $"ALTER TABLE {PostgresCatalog.Qualified(_schema, PostgresCatalog.LegacyStateTable)} SET SCHEMA {PostgresCatalog.InternalSchema}",
-                    cancellationToken);
-
-            await ExecuteAsync(
-                connection,
-                transaction,
-                $"ALTER TABLE {PostgresCatalog.Qualified(PostgresCatalog.InternalSchemaName, PostgresCatalog.LegacyStateTable)} RENAME TO \"migrations\"",
-                cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-    }
-
-    private static async Task<bool> RelationExistsAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction? transaction,
-        string schema,
-        string relation,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            """
-            SELECT EXISTS (
-                SELECT 1 FROM pg_class c
-                JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = $1 AND c.relname = $2 AND c.relkind = 'r')
-            """,
-            connection,
-            transaction);
-        command.Parameters.Add(new NpgsqlParameter { Value = schema });
-        command.Parameters.Add(new NpgsqlParameter { Value = relation });
-        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
-    }
-
     /// <summary>Executes the recorded SQL and the applied-state row in one transaction: a failed
-    /// statement leaves the database and <c>chetah.migrations</c> untouched.</summary>
+    /// statement leaves the database and the state table untouched.</summary>
     /// <remarks>The identity registry is updated inside the same transaction, from the catalog as it
     /// is after the DDL, so it can neither describe a migration that rolled back nor drift from what
     /// the database actually holds.</remarks>
     private async Task<bool> ApplyMigrationAsync(
-        NpgsqlConnection connection,
+        DbConnection connection,
         CatalogState desired,
         JournalEntry entry,
         string sql,
@@ -1182,24 +1001,31 @@ internal sealed class MigrationRunner
             .Where(statement => statement.Length > 0 && !statement.StartsWith("--", StringComparison.Ordinal))
             .ToArray();
 
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await _provider.BeginTransactionAsync(connection, cancellationToken);
         var current = "";
         try
         {
             foreach (var statement in statements)
             {
                 current = statement;
-                await ExecuteAsync(connection, transaction, statement, cancellationToken);
+                await _provider.ExecuteAsync(connection, transaction, statement, cancellationToken);
             }
 
-            var applied = await PostgresCatalog.ReadDefaultsAsync(connection, _schema, transaction, cancellationToken);
-            await IdentityRegistry.SynchronizeAsync(connection, transaction, desired, ids, applied, registry, cancellationToken);
+            var applied = await _provider.ReadDefaultsAsync(connection, transaction, cancellationToken);
+            await _provider.SynchronizeIdentitiesAsync(
+                connection,
+                transaction,
+                desired,
+                ids,
+                applied,
+                registry,
+                cancellationToken);
 
-            await RecordAsync(connection, transaction, entry, cancellationToken);
+            await _provider.RecordAppliedAsync(connection, transaction, entry, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
         }
-        catch (NpgsqlException exception)
+        catch (Exception exception) when (_provider.Errors.IsDatabaseError(exception))
         {
             await transaction.RollbackAsync(cancellationToken);
             try
@@ -1217,81 +1043,6 @@ internal sealed class MigrationRunner
             _output.WriteLine("Nothing was applied. Fix the schema, then apply again to retry or repair the migration.");
             return false;
         }
-    }
-
-    private static async Task RecordAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction? transaction,
-        JournalEntry entry,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            $"INSERT INTO {PostgresCatalog.StateTable} (hash, name) VALUES ($1, $2)",
-            connection,
-            transaction);
-        command.Parameters.Add(new NpgsqlParameter { Value = entry.Hash });
-        command.Parameters.Add(new NpgsqlParameter { Value = entry.Id });
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static async Task ExecuteAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction? transaction,
-        string sql,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(sql, connection, transaction);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    /// <summary>What this database has applied, as id → hash. A missing table is an empty history:
-    /// a read-only inspection must not create it.</summary>
-    private static async Task<Dictionary<string, string>> ReadAppliedAsync(
-        NpgsqlConnection connection,
-        CancellationToken cancellationToken)
-    {
-        await using (var exists = new NpgsqlCommand(
-            """SELECT to_regclass('"chetah"."migrations"') IS NOT NULL""",
-            connection))
-        {
-            if (!(bool)(await exists.ExecuteScalarAsync(cancellationToken))!)
-                return new Dictionary<string, string>(StringComparer.Ordinal);
-        }
-
-        await using var command = new NpgsqlCommand(
-            $"SELECT name, hash FROM {PostgresCatalog.StateTable}",
-            connection);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-
-        var applied = new Dictionary<string, string>(StringComparer.Ordinal);
-        while (await reader.ReadAsync(cancellationToken))
-            applied[reader.GetString(0)] = reader.GetString(1);
-        return applied;
-    }
-
-    private static async Task<bool> HasNullsAsync(
-        NpgsqlConnection connection,
-        string schema,
-        string table,
-        string column,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            $"SELECT EXISTS (SELECT 1 FROM {PostgresCatalog.Qualified(schema, table)} WHERE {SchemaDiff.Quote(column)} IS NULL)",
-            connection);
-        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
-    }
-
-    private static async Task<bool> HasRowsAsync(
-        NpgsqlConnection connection,
-        string schema,
-        string table,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(
-            $"SELECT EXISTS (SELECT 1 FROM {PostgresCatalog.Qualified(schema, table)})",
-            connection);
-        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
     private static string Stamp() => DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);

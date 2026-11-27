@@ -22,8 +22,8 @@ public sealed record ClrType(string Name, string NullableName, string Read)
     public static readonly ClrType Decimal = new("decimal", "decimal?", "reader.GetDecimal({0})");
     public static readonly ClrType Bytes = new("byte[]", "byte[]?", "reader.GetFieldValue<byte[]>({0})");
 
-    /// <summary>One-dimensional array of <paramref name="element"/>. Npgsql reads an array column
-    /// with <c>GetFieldValue&lt;T[]&gt;</c>, so a nullable array is a nullable C# array.</summary>
+    /// <summary>One-dimensional array of <paramref name="element"/>. The PostgreSQL reader reads an
+    /// array column with <c>GetFieldValue&lt;T[]&gt;</c>, so a nullable array is a nullable C# array.</summary>
     public static ClrType ArrayOf(ClrType element) =>
         new(element.Name + "[]", element.Name + "[]?", $"reader.GetFieldValue<{element.Name}[]>({{0}})");
 }

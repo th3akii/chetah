@@ -7,6 +7,7 @@ namespace Chetah.Db.Tests;
 /// catalog comparison.</summary>
 public class SchemaV1IntegrationTests
 {
+    private static readonly IMigrationDialect Dialect = PostgresMigrationDialect.Instance;
     private static readonly Func<string, string, Task<bool>> NoNulls = (_, _) => Task.FromResult(false);
 
     private static Schema Parse(string json) => SchemaParser.Parse(json).Schema!;
@@ -114,7 +115,7 @@ public class SchemaV1IntegrationTests
                 }] } } }
             """);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, new CatalogState([]), NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, new CatalogState([]), NoNulls);
 
         var foreignKey = plan.Operations.Single(operation =>
             operation.Target!.Kind == OperationKinds.AddConstraint);
@@ -147,7 +148,7 @@ public class SchemaV1IntegrationTests
             ],
         };
 
-        var plan = await SchemaDiff.ComputeAsync(desired, live, NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, live, NoNulls);
 
         Assert.True(plan.IsEmpty, string.Join(Environment.NewLine, plan.Operations.Select(operation => operation.Statement)));
     }
@@ -164,7 +165,7 @@ public class SchemaV1IntegrationTests
                 "code": { "type": "text", "nullable": false } } } } }
             """);
 
-        var plan = await SchemaDiff.ComputeAsync(desired, new CatalogState([]), NoNulls);
+        var plan = await SchemaDiff.ComputeAsync(Dialect, desired, new CatalogState([]), NoNulls);
 
         var create = Assert.Single(plan.Operations).Statement;
         Assert.Contains("CONSTRAINT \"pk_parents\" PRIMARY KEY (\"id\")", create, StringComparison.Ordinal);

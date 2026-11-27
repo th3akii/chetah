@@ -10,6 +10,9 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chetah.CodeGen.Tests" />
+    <InternalsVisibleTo Include="Chetah.Db.Tests" />
+    <InternalsVisibleTo Include="chetah-db" />
+    <InternalsVisibleTo Include="chetah" />
   </ItemGroup>
 
   <PropertyGroup>

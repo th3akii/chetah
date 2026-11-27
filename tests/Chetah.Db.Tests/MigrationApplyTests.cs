@@ -2588,7 +2588,7 @@ public class MigrationApplyTests
             Func<JournalEntry, bool>? confirmRepair = null,
             params string[] dropAdd) =>
             new(
-                ConnectionString,
+                new PostgresMigrationProvider(ConnectionString),
                 SchemaPath,
                 MigrationsDirectory,
                 output,
@@ -2609,7 +2609,7 @@ public class MigrationApplyTests
             var output = new StringWriter();
 
             return new Checkout(
-                new MigrationRunner(ConnectionString, schemaPath, migrations, output, _ => true),
+                new MigrationRunner(new PostgresMigrationProvider(ConnectionString), schemaPath, migrations, output, _ => true),
                 SchemaParser.Parse(json).Schema!,
                 new MigrationStore(migrations),
                 schemaPath,
@@ -2629,7 +2629,7 @@ public class MigrationApplyTests
 
             /// <summary>A read-only runner over this checkout's own files.</summary>
             internal MigrationRunner CheckRunner() =>
-                new(ConnectionString, SchemaPath, Store.MigrationsDirectory, Output, _ => true, null, check: true);
+                new(new PostgresMigrationProvider(ConnectionString), SchemaPath, Store.MigrationsDirectory, Output, _ => true, null, check: true);
         }
 
         internal void WriteEntry(string id, string slug, string sql, params JournalOperation[] operations) =>

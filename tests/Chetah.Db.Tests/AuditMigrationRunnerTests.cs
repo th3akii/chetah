@@ -249,7 +249,7 @@ public class AuditMigrationRunnerTests
             Func<JournalEntry, bool>? confirmRepair = null,
             params string[] dropAdd) =>
             new(
-                ConnectionString,
+                new PostgresMigrationProvider(ConnectionString),
                 SchemaPath,
                 MigrationsDirectory,
                 output,

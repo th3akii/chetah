@@ -1,75 +1,12 @@
 namespace Chetah.Db;
 
-/// <summary>The vocabulary the journal records, so a pending migration can be re-validated
-/// against the live catalog instead of being replayed blindly.</summary>
-internal static class OperationKinds
-{
-    public const string CreateTable = "create_table";
-    public const string AddColumn = "add_column";
-    public const string DropColumn = "drop_column";
-    public const string DropTable = "drop_table";
-    public const string AlterType = "alter_type";
-    public const string SetNotNull = "set_not_null";
-    public const string DropNotNull = "drop_not_null";
-    public const string RenameTable = "rename_table";
-    public const string RenameColumn = "rename_column";
-    public const string AddConstraint = "add_constraint";
-    public const string DropConstraint = "drop_constraint";
-    public const string CreateIndex = "create_index";
-    public const string DropIndex = "drop_index";
-    public const string AlterDefault = "alter_default";
-    public const string DropDefault = "drop_default";
-    public const string AddIdentity = "add_identity";
-    public const string DropIdentity = "drop_identity";
-}
-
-/// <summary>What a statement acts on. Only the drop kinds drive replay validation, but every
-/// statement records its target so the journal stays self-describing. <paramref name="Name"/> is the
-/// dropped object's own name, so replay can tell what the entry itself removes.</summary>
-internal sealed record OperationTarget(string Kind, string Table, string? Column, string? Name = null);
-
-/// <summary>One DDL statement the plan wants to execute. <paramref name="Reason"/> is the
-/// destructive justification and is null for safe statements; <paramref name="Dependents"/> names
-/// foreign objects whose removal the statement would cause, which blocks the plan.
-/// <paramref name="Refusal"/> blocks a statement for a reason that is not a removal — a relation the
-/// schema file cannot express already holds the name the statement would use.</summary>
-internal sealed record Operation(
-    string Statement,
-    string Slug,
-    string? Reason,
-    IReadOnlyList<string>? Dependents = null,
-    OperationTarget? Target = null,
-    string? Refusal = null)
-{
-    public bool Destructive => Reason is not null;
-
-    public bool Blocked => Refusal is not null || Dependents is { Count: > 0 };
-}
-
-internal sealed record MigrationPlan(IReadOnlyList<Operation> Operations)
-{
-    public bool IsEmpty => Operations.Count == 0;
-
-    public IReadOnlyList<Operation> Destructive =>
-        Operations.Where(operation => operation.Destructive).ToArray();
-
-    /// <summary>Statements that would silently remove a constraint or index. Never executed.</summary>
-    public IReadOnlyList<Operation> Blocked =>
-        Operations.Where(operation => operation.Blocked).ToArray();
-
-    /// <summary>Names the migration file: one operation, or the first plus a count.</summary>
-    public string Slug => Operations.Count switch
-    {
-        0 => "empty",
-        1 => Operations[0].Slug,
-        _ => $"{Operations[0].Slug}_plus_{Operations.Count - 1}",
-    };
-}
-
 /// <summary>Compares the schema file's desired state with the live catalog and produces the DDL.
-/// Renames are not paired: they come out as drop + add and pass the destructive gate.</summary>
+/// Renames are not paired: they come out as drop + add and pass the destructive gate. Every
+/// statement is spelled by the provider's <see cref="IMigrationDialect"/>; the algorithm itself only
+/// decides what changed and in which order the changes must run.</summary>
 internal static class SchemaDiff
 {
+    /// <param name="dialect">Provider spelling for every emitted statement.</param>
     /// <param name="hasNulls">Reports whether an existing column already contains NULLs; a
     /// nullable → NOT NULL change over NULLs is refused. Called only for columns that need that check.</param>
     /// <param name="identities">Declared objects matched to persistent ids. A rename (same id, new
@@ -79,6 +16,7 @@ internal static class SchemaDiff
     /// <c>NOT NULL</c> column with no default or identity, which PostgreSQL cannot fill (23502).
     /// Without a probe the table is treated as empty.</param>
     public static async Task<MigrationPlan> ComputeAsync(
+        IMigrationDialect dialect,
         CatalogState desired,
         CatalogState live,
         Func<string, string, Task<bool>> hasNulls,
@@ -113,15 +51,15 @@ internal static class SchemaDiff
             {
                 var relation = live.Unexpressible.First(candidate => candidate.Name == name);
                 operations.Add(new Operation(
-                    $"CREATE TABLE {Quote(name)}",
+                    $"CREATE TABLE {dialect.Quote(name)}",
                     $"unsupported_{name}",
                     null,
-                    Refusal: $"{Quote(name)} exists as a {relation.Kind}, which the schema file cannot express"));
+                    Refusal: $"{dialect.Quote(name)} exists as a {relation.Kind}, which the schema file cannot express"));
             }
         }
 
         if (identities is not null)
-            live = ApplyRenames(desired, live, identities, operations, probeTable, probeColumn);
+            live = ApplyRenames(dialect, desired, live, identities, operations, probeTable, probeColumn);
 
         var created = desired.Tables
             .Where(table => live.Table(table.Name) is null)
@@ -185,12 +123,12 @@ internal static class SchemaDiff
                 : null;
 
             operations.Add(survivingReference is null
-                ? DropConstraint(constraint)
-                : DropConstraint(constraint) with
+                ? DropConstraint(dialect, constraint)
+                : DropConstraint(dialect, constraint) with
                 {
                     Dependents =
                     [
-                        $"declared foreign key {Quote(survivingReference.Name)} on {Quote(survivingReference.Table)}",
+                        $"declared foreign key {dialect.Quote(survivingReference.Name)} on {dialect.Quote(survivingReference.Table)}",
                     ],
                 });
         }
@@ -218,12 +156,12 @@ internal static class SchemaDiff
                     && SameColumns(constraint.RefColumns ?? [], index.Columns));
 
             var operation = dependent is null
-                ? DropIndex(index)
-                : DropIndex(index) with
+                ? DropIndex(dialect, index)
+                : DropIndex(dialect, index) with
                 {
                     Dependents =
                     [
-                        $"declared foreign key {Quote(dependent.Name)} on {Quote(dependent.Table)}",
+                        $"declared foreign key {dialect.Quote(dependent.Name)} on {dialect.Quote(dependent.Table)}",
                     ],
                 };
 
@@ -246,7 +184,9 @@ internal static class SchemaDiff
             if (liveTable is null)
             {
                 operations.Add(new Operation(
-                    CreateTable(table, desired.ScopedConstraints.Where(constraint => constraint.Table == table.Name).ToArray()),
+                    dialect.CreateTable(
+                        table,
+                        desired.ScopedConstraints.Where(constraint => constraint.Table == table.Name).ToArray()),
                     $"create_{table.Name}",
                     null,
                     Target: new OperationTarget(OperationKinds.CreateTable, table.Name, null)));
@@ -264,19 +204,19 @@ internal static class SchemaDiff
                         && hasRows is not null
                         && await hasRows(probeTable.GetValueOrDefault(table.Name, table.Name));
                     operations.Add(new Operation(
-                        $"ALTER TABLE {Quote(table.Name)} ADD COLUMN {ColumnDefinition(column)}",
+                        dialect.AddColumn(table.Name, column),
                         $"add_{table.Name}_{column.Name}",
                         null,
                         Target: new OperationTarget(OperationKinds.AddColumn, table.Name, column.Name),
-                        Refusal: unfillable ? AddNotNullRefusal(table.Name) : null));
+                        Refusal: unfillable ? dialect.AddNotNullRefusal(table.Name) : null));
                     continue;
                 }
 
                 if (liveColumn.Type != column.Type)
                 {
-                    var widening = IsWidening(liveColumn.Type, column.Type);
+                    var widening = dialect.IsWidening(liveColumn.Type, column.Type);
                     operations.Add(new Operation(
-                        $"ALTER TABLE {Quote(table.Name)} ALTER COLUMN {Quote(column.Name)} TYPE {column.SqlType}",
+                        dialect.AlterColumnType(table.Name, column),
                         $"type_{table.Name}_{column.Name}",
                         widening ? null : $"{liveColumn.Type} → {column.Type} can lose data",
                         Target: new OperationTarget(OperationKinds.AlterType, table.Name, column.Name)));
@@ -287,19 +227,19 @@ internal static class SchemaDiff
                 // Dropping is the mirror image: the column cannot take a default while it still owns
                 // the sequence, so it goes first.
                 if (liveColumn.Identity && !column.Identity)
-                    operations.Add(IdentityOperation(table, column));
+                    operations.Add(IdentityOperation(dialect, table, column));
 
                 var identity = identities?.Columns.GetValueOrDefault((table.Name, column.Name));
                 if (DefaultDiffers(liveColumn, column, identity))
                 {
                     operations.Add(column.Default is null
                         ? new Operation(
-                            $"ALTER TABLE {Quote(table.Name)} ALTER COLUMN {Quote(column.Name)} DROP DEFAULT",
+                            dialect.DropDefault(table.Name, column.Name),
                             $"nodefault_{table.Name}_{column.Name}",
                             null,
                             Target: new OperationTarget(OperationKinds.DropDefault, table.Name, column.Name))
                         : new Operation(
-                            $"ALTER TABLE {Quote(table.Name)} ALTER COLUMN {Quote(column.Name)} SET DEFAULT {column.EmittingDefault}",
+                            dialect.SetDefault(table.Name, column),
                             $"default_{table.Name}_{column.Name}",
                             null,
                             Target: new OperationTarget(OperationKinds.AlterDefault, table.Name, column.Name)));
@@ -310,7 +250,7 @@ internal static class SchemaDiff
                     if (!column.NotNull)
                     {
                         operations.Add(new Operation(
-                            $"ALTER TABLE {Quote(table.Name)} ALTER COLUMN {Quote(column.Name)} DROP NOT NULL",
+                            dialect.DropNotNull(table.Name, column.Name),
                             $"nullable_{table.Name}_{column.Name}",
                             null,
                             Target: new OperationTarget(OperationKinds.DropNotNull, table.Name, column.Name)));
@@ -323,24 +263,24 @@ internal static class SchemaDiff
                             probeTable.GetValueOrDefault(table.Name, table.Name),
                             probeColumn.GetValueOrDefault((table.Name, column.Name), column.Name));
                         operations.Add(new Operation(
-                            $"ALTER TABLE {Quote(table.Name)} ALTER COLUMN {Quote(column.Name)} SET NOT NULL",
+                            dialect.SetNotNull(table.Name, column.Name),
                             $"notnull_{table.Name}_{column.Name}",
                             null,
                             Target: new OperationTarget(OperationKinds.SetNotNull, table.Name, column.Name),
-                            Refusal: holdsNulls ? SetNotNullRefusal(table.Name, column.Name) : null));
+                            Refusal: holdsNulls ? dialect.SetNotNullRefusal(table.Name, column.Name) : null));
                     }
                 }
 
                 if (!liveColumn.Identity && column.Identity)
-                    operations.Add(IdentityOperation(table, column));
+                    operations.Add(IdentityOperation(dialect, table, column));
             }
 
             foreach (var column in liveTable.Columns.Where(column => table.Column(column.Name) is null))
                 operations.Add(new Operation(
-                    $"ALTER TABLE {Quote(table.Name)} DROP COLUMN {Quote(column.Name)}",
+                    dialect.DropColumn(table.Name, column.Name),
                     $"drop_{table.Name}_{column.Name}",
                     "removes the column and its values",
-                    Dependents(live, table.Name, column.Name, desired),
+                    Dependents(dialect, live, table.Name, column.Name, desired),
                     new OperationTarget(OperationKinds.DropColumn, table.Name, column.Name)));
         }
 
@@ -370,17 +310,17 @@ internal static class SchemaDiff
             if (ordered is null)
             {
                 foreach (var foreignKey in foreignKeysBetweenDrops)
-                    operations.Add(DropConstraint(foreignKey));
+                    operations.Add(DropConstraint(dialect, foreignKey));
                 ordered = tableDrops;
             }
 
             foreach (var table in ordered)
             {
                 operations.Add(new Operation(
-                    $"DROP TABLE {Quote(table.Name)}",
+                    dialect.DropTable(table.Name),
                     $"drop_{table.Name}",
                     "removes the table and its rows",
-                    Dependents(live, table.Name, null, desired),
+                    Dependents(dialect, live, table.Name, null, desired),
                     new OperationTarget(OperationKinds.DropTable, table.Name, null)));
             }
         }
@@ -390,7 +330,7 @@ internal static class SchemaDiff
         // constraint or index at the moment the foreign key is created.
 
         foreach (var constraint in missingConstraints.Where(constraint => constraint.Kind is "p" or "u"))
-            operations.Add(AddConstraint(constraint));
+            operations.Add(AddConstraint(dialect, constraint));
 
         foreach (var index in desired.ScopedIndexes)
         {
@@ -405,41 +345,13 @@ internal static class SchemaDiff
                     && constraint.Columns.SequenceEqual(index.Columns, StringComparer.Ordinal)))
                 continue;
 
-            operations.Add(CreateIndex(index));
+            operations.Add(CreateIndex(dialect, index));
         }
 
         foreach (var constraint in missingConstraints.Where(constraint => constraint.Kind == "f"))
-            operations.Add(AddConstraint(constraint));
+            operations.Add(AddConstraint(dialect, constraint));
 
         return new MigrationPlan(operations);
-    }
-
-    /// <summary>Widening PostgreSQL performs without losing data: <c>int4</c> → <c>int8</c>, and a
-    /// larger modifier of the same type (<c>varchar(100)</c> → <c>varchar(200)</c>,
-    /// <c>timestamp(3)</c> → <c>timestamp(6)</c>). Everything else is gated.</summary>
-    private static bool IsWidening(string live, string declared)
-    {
-        if ((live, declared) is ("int4", "int8"))
-            return true;
-
-        var (liveBase, liveModifier) = SplitType(live);
-        var (declaredBase, declaredModifier) = SplitType(declared);
-
-        return liveBase == declaredBase
-            && liveBase is "varchar" or "timestamp"
-            && liveModifier is { } from
-            && declaredModifier is { } to
-            && to >= from;
-    }
-
-    private static (string Base, int? Modifier) SplitType(string type)
-    {
-        var open = type.IndexOf('(');
-        if (open < 0)
-            return (type, null);
-
-        var close = type.IndexOf(')', open + 1);
-        return (type[..open], int.Parse(type[(open + 1)..close]));
     }
 
     /// <summary>Whether a default really changed.
@@ -485,24 +397,16 @@ internal static class SchemaDiff
         && desired.Unique == live.Unique
         && desired.Columns.SequenceEqual(live.Columns, StringComparer.Ordinal);
 
-    private static Operation DropConstraint(ConstraintState constraint) =>
+    private static Operation DropConstraint(IMigrationDialect dialect, ConstraintState constraint) =>
         new(
-            $"ALTER TABLE {Quote(constraint.Table)} DROP CONSTRAINT {Quote(constraint.Name)}",
+            dialect.DropConstraint(constraint.Table, constraint.Name),
             $"drop_{constraint.Name}",
             "removes the constraint",
             Target: new OperationTarget(OperationKinds.DropConstraint, constraint.Table, null, constraint.Name));
 
-    private static Operation AddConstraint(ConstraintState constraint) =>
+    private static Operation AddConstraint(IMigrationDialect dialect, ConstraintState constraint) =>
         new(
-            constraint.Kind switch
-            {
-                "p" => $"ALTER TABLE {Quote(constraint.Table)} ADD CONSTRAINT {Quote(constraint.Name)} PRIMARY KEY ({QuoteList(constraint.Columns)})",
-                "u" => $"ALTER TABLE {Quote(constraint.Table)} ADD CONSTRAINT {Quote(constraint.Name)} UNIQUE ({QuoteList(constraint.Columns)})",
-                _ => $"ALTER TABLE {Quote(constraint.Table)} ADD CONSTRAINT {Quote(constraint.Name)} "
-                    + $"FOREIGN KEY ({QuoteList(constraint.Columns)}) REFERENCES {Reference(constraint.RefTable!)} "
-                    + $"({QuoteList(constraint.RefColumns ?? [])}){MatchType(constraint)}"
-                    + $"{Actions(constraint)}{Deferrability(constraint)}",
-            },
+            dialect.AddConstraint(constraint),
             $"add_{constraint.Name}",
             null,
             Target: new OperationTarget(
@@ -510,9 +414,9 @@ internal static class SchemaDiff
                 constraint.Table,
                 constraint.Columns.Count == 1 ? constraint.Columns[0] : null));
 
-    private static Operation DropIndex(IndexState index) =>
+    private static Operation DropIndex(IMigrationDialect dialect, IndexState index) =>
         new(
-            $"DROP INDEX {Quote(index.Name)}",
+            dialect.DropIndex(index.Name),
             $"drop_{index.Name}",
             "removes the index",
             Target: new OperationTarget(
@@ -521,9 +425,9 @@ internal static class SchemaDiff
                 index.Columns.Count == 1 ? index.Columns[0] : null,
                 index.Name));
 
-    private static Operation CreateIndex(IndexState index) =>
+    private static Operation CreateIndex(IMigrationDialect dialect, IndexState index) =>
         new(
-            $"CREATE {(index.Unique ? "UNIQUE " : "")}INDEX {Quote(index.Name)} ON {Quote(index.Table)} ({QuoteList(index.Columns)})",
+            dialect.CreateIndex(index),
             $"create_{index.Name}",
             null,
             Target: new OperationTarget(
@@ -531,36 +435,12 @@ internal static class SchemaDiff
                 index.Table,
                 index.Columns.Count == 1 ? index.Columns[0] : null));
 
-    /// <summary>Referential actions, spelled out for DDL. The default is omitted so recorded SQL stays
-    /// close to what a person would write.</summary>
-    private static string Actions(ConstraintState constraint) =>
-        (constraint.OnDelete == "no action" ? "" : $" ON DELETE {constraint.OnDelete.ToUpperInvariant()}")
-        + (constraint.OnUpdate == "no action" ? "" : $" ON UPDATE {constraint.OnUpdate.ToUpperInvariant()}");
-
-    private static string MatchType(ConstraintState constraint) =>
-        constraint.Match == "simple" ? "" : $" MATCH {constraint.Match.ToUpperInvariant()}";
-
-    /// <summary>Omitted when the constraint is not deferrable, which is PostgreSQL's default.</summary>
-    private static string Deferrability(ConstraintState constraint) =>
-        !constraint.Deferrable
-            ? ""
-            : constraint.InitiallyDeferred ? " DEFERRABLE INITIALLY DEFERRED" : " DEFERRABLE";
-
-    private static string QuoteList(IReadOnlyList<string> identifiers) =>
-        string.Join(", ", identifiers.Select(Quote));
-
-    /// <summary><c>schema.table</c> stays schema-qualified; a bare table resolves through the pinned
-    /// search path like every other recorded statement.</summary>
-    private static string Reference(string target) =>
-        target.Contains('.')
-            ? string.Join('.', target.Split('.').Select(Quote))
-            : Quote(target);
-
     /// <summary>Emits the rename statements and returns the live state as it will look once they
     /// ran, so the rest of the diff compares like with like. <paramref name="probeTable"/> and
     /// <paramref name="probeColumn"/> map a renamed object back to the name the catalog still uses,
     /// which is what pre-DDL probes such as the NULL check must query.</summary>
     private static CatalogState ApplyRenames(
+        IMigrationDialect dialect,
         CatalogState desired,
         CatalogState live,
         ResolvedIdentities identities,
@@ -580,7 +460,7 @@ internal static class SchemaDiff
                 continue;
 
             operations.Add(new Operation(
-                $"ALTER TABLE {Quote(oldName)} RENAME TO {Quote(table.Name)}",
+                dialect.RenameTable(oldName, table.Name),
                 $"rename_{oldName}_to_{table.Name}",
                 null,
                 Target: new OperationTarget(OperationKinds.RenameTable, table.Name, null)));
@@ -607,7 +487,7 @@ internal static class SchemaDiff
                     continue;
 
                 operations.Add(new Operation(
-                    $"ALTER TABLE {Quote(table.Name)} RENAME COLUMN {Quote(oldColumn)} TO {Quote(column.Name)}",
+                    dialect.RenameColumn(table.Name, oldColumn, column.Name),
                     $"rename_{table.Name}_{oldColumn}_to_{column.Name}",
                     null,
                     Target: new OperationTarget(OperationKinds.RenameColumn, table.Name, column.Name)));
@@ -690,6 +570,7 @@ internal static class SchemaDiff
     /// Only objects the schema file cannot express are blocking among the live ones: an expressible
     /// constraint or index that the file no longer declares is dropped first, by its own statement.</summary>
     internal static IReadOnlyList<string>? Dependents(
+        IMigrationDialect dialect,
         CatalogState live,
         string table,
         string? column,
@@ -697,14 +578,14 @@ internal static class SchemaDiff
         Names(live.Foreign
             .Where(foreign => foreign.Table == table
                 && (column is null || foreign.Column is null || foreign.Column == column))
-            .Select(foreign => $"{foreign.Kind} {Quote(foreign.Name)}")
+            .Select(foreign => $"{foreign.Kind} {dialect.Quote(foreign.Name)}")
             .Concat((desired?.ScopedConstraints ?? [])
                 .Where(constraint => constraint.Kind == "f"
                     && constraint.RefTable == table
                     && (column is null
                         || (constraint.RefColumns ?? []).Contains(column, StringComparer.Ordinal)))
                 .Select(constraint =>
-                    $"declared foreign key {Quote(constraint.Name)} on {Quote(constraint.Table)}")));
+                    $"declared foreign key {dialect.Quote(constraint.Name)} on {dialect.Quote(constraint.Table)}")));
 
     /// <summary>The same check for a migration recorded earlier and replayed now: at that point every
     /// attached object counts as foreign, because the schema file that recorded the drop is not the
@@ -715,6 +596,7 @@ internal static class SchemaDiff
     /// <c>DROP TABLE</c>. Objects the schema file cannot express stay blocking, because a recorded plan
     /// never removed them silently.</summary>
     internal static IReadOnlyList<string>? ReplayDependents(
+        IMigrationDialect dialect,
         CatalogState live,
         string table,
         string? column,
@@ -723,17 +605,17 @@ internal static class SchemaDiff
         Names(live.Foreign
             .Where(foreign => foreign.Table == table
                 && (column is null || foreign.Column is null || foreign.Column == column))
-            .Select(foreign => $"{foreign.Kind} {Quote(foreign.Name)}")
+            .Select(foreign => $"{foreign.Kind} {dialect.Quote(foreign.Name)}")
             .Concat(live.ScopedConstraints
                 .Where(constraint => constraint.Table == table
                     && !Explained(constraint.Table, constraint.Name, removed, droppedTables)
                     && (column is null || constraint.Columns.Contains(column)))
-                .Select(constraint => $"constraint {Quote(constraint.Name)}"))
+                .Select(constraint => $"constraint {dialect.Quote(constraint.Name)}"))
             .Concat(live.ScopedIndexes
                 .Where(index => index.Table == table
                     && !Explained(index.Table, index.Name, removed, droppedTables)
                     && (column is null || index.Columns.Contains(column)))
-                .Select(index => $"index {Quote(index.Name)}")));
+                .Select(index => $"index {dialect.Quote(index.Name)}")));
 
     /// <summary>Whether a constraint or index on <paramref name="table"/> is already accounted for:
     /// the entry's own statements drop it, or the entry drops the table that owns it.</summary>
@@ -802,33 +684,13 @@ internal static class SchemaDiff
         return dependents.Length == 0 ? null : dependents;
     }
 
-    internal static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";
-
-    private static string CreateTable(TableState table, IReadOnlyList<ConstraintState> constraints)
-    {
-        var parts = table.Columns.Select(ColumnDefinition).ToList();
-        parts.AddRange(constraints
-            .Where(constraint => constraint.Kind is "p" or "u")
-            .Select(constraint => $"CONSTRAINT {Quote(constraint.Name)} "
-                + (constraint.Kind == "p"
-                    ? $"PRIMARY KEY ({QuoteList(constraint.Columns)})"
-                    : $"UNIQUE ({QuoteList(constraint.Columns)})")));
-
-        return $"CREATE TABLE {Quote(table.Name)} (\n    " + string.Join(",\n    ", parts) + "\n)";
-    }
-
-    private static string ColumnDefinition(ColumnState column) =>
-        $"{Quote(column.Name)} {column.SqlType}"
-        + (column.NotNull ? " NOT NULL" : "")
-        + (column.Identity ? " GENERATED BY DEFAULT AS IDENTITY" : "")
-        + (column.Default is null ? "" : $" DEFAULT {column.EmittingDefault}");
-
     /// <summary>Adding identity has to follow <c>DROP DEFAULT</c> and <c>SET NOT NULL</c>; dropping
     /// identity has to precede <c>SET DEFAULT</c>. The caller places it accordingly.</summary>
-    private static Operation IdentityOperation(TableState table, ColumnState column) =>
+    private static Operation IdentityOperation(IMigrationDialect dialect, TableState table, ColumnState column) =>
         new(
-            $"ALTER TABLE {Quote(table.Name)} ALTER COLUMN {Quote(column.Name)} "
-            + (column.Identity ? "ADD GENERATED BY DEFAULT AS IDENTITY" : "DROP IDENTITY"),
+            column.Identity
+                ? dialect.AddIdentity(table.Name, column.Name)
+                : dialect.DropIdentity(table.Name, column.Name),
             $"{(column.Identity ? "identity" : "noidentity")}_{table.Name}_{column.Name}",
             null,
             Target: new OperationTarget(
@@ -839,12 +701,4 @@ internal static class SchemaDiff
     /// <summary>An added column PostgreSQL can only create on an empty table: every existing row
     /// would hold NULL in it.</summary>
     internal static bool NeedsFill(ColumnState column) => column.NotNull && !column.Identity && column.Default is null;
-
-    internal static string AddNotNullRefusal(string table) =>
-        $"{Quote(table)} already has rows, and a NOT NULL column without a default cannot be added to them "
-        + "(23502): declare a \"default\", or add the column as nullable, fill it, then make it NOT NULL";
-
-    internal static string SetNotNullRefusal(string table, string column) =>
-        $"{Quote(table)}.{Quote(column)} already contains NULLs, so it cannot be made NOT NULL (23502): "
-        + "fill or delete those rows first, or declare the column nullable";
 }
