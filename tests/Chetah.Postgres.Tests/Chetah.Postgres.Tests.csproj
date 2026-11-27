@@ -24,6 +24,16 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Chetah.Postgres\Chetah.Postgres.csproj" />
+    <!-- GeneratedSource (in the tool now) renders the metadata the migration audit compares with the live catalog. -->
+    <ProjectReference Include="..\..\src\Chetah.Cli\Chetah.Cli.csproj" />
+  </ItemGroup>
+
+  <!-- Generated/ is both compiled (the live tests bind to these models) and read from disk by
+       GeneratedSourceTests, which compares it to a fresh render. -->
+  <ItemGroup>
+    <None Include="schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Generated\**\*.g.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Generated\.chetah-codegen.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

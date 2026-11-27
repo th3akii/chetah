@@ -1,8 +1,9 @@
 using Chetah;
 using Chetah.Postgres;
 using Npgsql;
+using Chetah.CodeGen.Tests;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>UPDATE behavior against a disposable PostgreSQL schema; skipped without CHETAH_CONNECTION_STRING.</summary>
 public class UpdateLiveTests
@@ -540,7 +541,7 @@ public class UpdateLiveTests
         var labelled = await fixture.Db.Update<Student>()
             .InnerJoin<Score>((target, score) => score.StudentId == target.Id)
             .LeftJoin<Label>((chain, label) => label.StudentId == chain.Right.StudentId)
-            .Set(row => row.Left.Left.Nickname, row => row.Right.Name)
+            .Set(row => row.Left.Left.Nickname, row => row.Right!.Name)
             .Where(row => row.Right != null)
             .Returning(row => new { row.Left.Left.Id, row.Left.Left.Nickname, row.Right!.Name })
             .SingleAsync();

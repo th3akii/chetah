@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
+using Chetah.CodeGen;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Cli.Tests;
 
 /// <summary>The guide is the first thing a schema author reads, so a wrong example there is worse
 /// than no example. Every complete schema in it is parsed here: if a parser rule changes and the

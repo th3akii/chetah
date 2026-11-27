@@ -1,8 +1,9 @@
 using Chetah;
 using Chetah.Postgres;
 using Npgsql;
+using Chetah.CodeGen.Tests;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>INSERT behavior against a disposable PostgreSQL schema; skipped without CHETAH_CONNECTION_STRING.</summary>
 public class InsertLiveTests

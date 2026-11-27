@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Chetah.CodeGen;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Cli.Tests;
 
 /// <summary>Pre-release audit regressions for schema parsing/validation and code generation.
 /// Every test asserts the behaviour the contract requires, not what the current code does.</summary>

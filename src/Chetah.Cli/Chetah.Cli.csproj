@@ -36,7 +36,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Chetah.Cli.Tests" />
     <InternalsVisibleTo Include="Chetah.Sqlite.Tests" />
-    <InternalsVisibleTo Include="Chetah.CodeGen.Tests" />
   </ItemGroup>
 
 </Project>

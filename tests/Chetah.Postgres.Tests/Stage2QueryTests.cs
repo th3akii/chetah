@@ -1,7 +1,8 @@
 using System.Linq.Expressions;
 using Chetah.Postgres;
+using Chetah.CodeGen.Tests;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 public class Stage2QueryTests
 {

@@ -1,8 +1,9 @@
 using Chetah;
 using Chetah.CodeGen;
 using Chetah.Postgres;
+using Chetah.CodeGen.Tests;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 public class GeneratedSourceTests
 {

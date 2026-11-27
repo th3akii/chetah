@@ -21,7 +21,7 @@
 
   <ItemGroup>
     <!-- The very bindings the PostgreSQL tests use: the same generated code must run on both providers. -->
-    <Compile Include="..\Chetah.CodeGen.Tests\Generated\**\*.cs" Link="Generated\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\Chetah.Postgres.Tests\Generated\**\*.cs" Link="Generated\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

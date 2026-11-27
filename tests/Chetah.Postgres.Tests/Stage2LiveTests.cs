@@ -1,8 +1,9 @@
 using Chetah;
 using Chetah.Postgres;
 using Npgsql;
+using Chetah.CodeGen.Tests;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 public sealed class PostgresFactAttribute : FactAttribute
 {

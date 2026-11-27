@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Chetah.Cli.Commands;
+using Chetah.CodeGen;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Cli.Tests;
 
 public class CodeGenCliTests
 {

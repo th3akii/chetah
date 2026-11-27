@@ -1,8 +1,9 @@
 using Chetah.CodeGen;
 using Chetah.Postgres;
 using Npgsql;
+using Chetah.CodeGen.Tests;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>
 /// Typed SELECT round trip — generated model + generated mapper against a live

@@ -378,7 +378,8 @@ schemas inside one database would share it), never touching shared tables;
 configured runs (a set `CHETAH_CONNECTION_STRING`) are distinguished from
 skipped ones.
 
-`tests/Chetah.Db.Tests` covers:
+`tests/Chetah.Core.Tests` (the provider-neutral journal and schema-file units) and
+`tests/Chetah.Postgres.Tests` (the PostgreSQL migration tests) cover:
 
 - **Read-only diff** — `--check` on a database that has never been migrated
   writes no file, creates no schema, no internal table and no DDL; it names the

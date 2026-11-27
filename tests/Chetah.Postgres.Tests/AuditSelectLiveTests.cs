@@ -2,7 +2,7 @@ using Chetah;
 using Chetah.Postgres;
 using Npgsql;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>
 /// Audit regression tests for SELECT semantics against a live PostgreSQL, asserting behavior

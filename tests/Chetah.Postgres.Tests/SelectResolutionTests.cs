@@ -1,7 +1,8 @@
 using Chetah.CodeGen;
 using Chetah.Postgres;
+using Chetah.CodeGen.Tests;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>
 /// db.Select&lt;T&gt;() resolution rules — no database required: Select is lazy

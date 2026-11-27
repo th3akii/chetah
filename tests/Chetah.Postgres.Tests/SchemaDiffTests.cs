@@ -1,6 +1,7 @@
 using Chetah.CodeGen;
+using Chetah.Db;
 
-namespace Chetah.Db.Tests;
+namespace Chetah.Postgres.Tests;
 
 public class SchemaDiffTests
 {

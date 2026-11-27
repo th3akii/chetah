@@ -9,8 +9,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Chetah.CodeGen.Tests" />
-    <InternalsVisibleTo Include="Chetah.Db.Tests" />
+    <InternalsVisibleTo Include="Chetah.Postgres.Tests" />
     <InternalsVisibleTo Include="chetah" />
   </ItemGroup>
 

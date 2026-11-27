@@ -1,4 +1,5 @@
-namespace Chetah.Db.Tests;
+using Chetah.Db;
+namespace Chetah.Core.Tests;
 
 public class MigrationStoreTests : IDisposable
 {

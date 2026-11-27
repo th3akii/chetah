@@ -1,6 +1,7 @@
 using Chetah.CodeGen;
+using Chetah.Db;
 
-namespace Chetah.Db.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>Schema format v1 end to end at the migration boundary: what the engine accepts, what it
 /// refuses (with the declaration's path), and that the new foreign-key options reach the DDL and the

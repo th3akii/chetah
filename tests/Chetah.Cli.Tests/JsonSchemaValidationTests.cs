@@ -1,7 +1,8 @@
 using System.Text.Json.Nodes;
 using Json.Schema;
+using Chetah.CodeGen;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Cli.Tests;
 
 /// <summary>Runs the published contract against real documents with a JSON Schema implementation,
 /// and checks that the parser agrees with it. This is the synchronization that keeps VS Code's

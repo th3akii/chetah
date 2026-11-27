@@ -1,6 +1,6 @@
 using Chetah.CodeGen;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Core.Tests;
 
 public class TypeMappingTests
 {

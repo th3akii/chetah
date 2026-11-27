@@ -1,17 +1,9 @@
 using System.Text.Json;
 using Chetah.CodeGen;
 using Npgsql;
+using Chetah.Db;
 
-namespace Chetah.Db.Tests;
-
-public sealed class PostgresFactAttribute : FactAttribute
-{
-    public PostgresFactAttribute()
-    {
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CHETAH_CONNECTION_STRING")))
-            Skip = "Requires CHETAH_CONNECTION_STRING targeting a disposable PostgreSQL database.";
-    }
-}
+namespace Chetah.Postgres.Tests;
 
 public class MigrationApplyTests
 {

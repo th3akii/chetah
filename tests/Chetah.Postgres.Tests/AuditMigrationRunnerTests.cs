@@ -1,8 +1,9 @@
 using System.Text.Json;
 using Chetah.CodeGen;
 using Npgsql;
+using Chetah.Db;
 
-namespace Chetah.Db.Tests;
+namespace Chetah.Postgres.Tests;
 
 public class AuditMigrationRunnerTests
 {

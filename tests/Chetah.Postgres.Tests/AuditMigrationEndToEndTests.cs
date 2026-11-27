@@ -1,14 +1,15 @@
 using Chetah.CodeGen;
 using Npgsql;
+using Chetah.Db;
 
-namespace Chetah.Db.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>
 /// Cross-component audit (audit area: end-to-end). Each fact walks the same object through the
 /// representations the product claims are one truth: schema file → migration DDL → live PostgreSQL
 /// catalog → generated model/metadata.
 /// </summary>
-public class AuditEndToEndTests
+public class AuditMigrationEndToEndTests
 {
     /// <summary>
     /// An identity column is NOT NULL in PostgreSQL whether or not the file says so, and the

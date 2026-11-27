@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Core.Tests;
 
 /// <summary>Keeps the published JSON Schema contract and the parser in step. Acceptance and
 /// rejection are exercised with a real validator in <see cref="JsonSchemaValidationTests"/>; this

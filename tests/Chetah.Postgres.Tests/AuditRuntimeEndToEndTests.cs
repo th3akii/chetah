@@ -3,7 +3,7 @@ using Chetah.CodeGen;
 using Chetah.Postgres;
 using Npgsql;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>
 /// Cross-component audit (audit area: end-to-end), runtime half. The table is created with the
@@ -12,7 +12,7 @@ namespace Chetah.CodeGen.Tests;
 /// <c>HasDefault = default or identity</c>, CLR type from the type map), so schema file → DDL →
 /// live column → generated metadata → compiled statement is exercised end to end.
 /// </summary>
-public class AuditEndToEndTests
+public class AuditRuntimeEndToEndTests
 {
     /// <summary>Table/model shape and DDL for the schema below; column order and metadata mirror the
     /// generator's output for the same file.</summary>

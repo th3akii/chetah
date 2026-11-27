@@ -211,9 +211,9 @@ remains the escape hatch for ad-hoc queries.
 
 ## Test anchoring
 
-The same flow decomposes into the four places tests live
+The same flow decomposes into the places tests live
 (`tests/Chetah.Core.Tests`, `tests/Chetah.Postgres.Tests`,
-`tests/Chetah.CodeGen.Tests`):
+`tests/Chetah.Cli.Tests`):
 
 - **Describe** — `TableTests`, `SelectQueryTests`: metadata shape, immutable
   snapshot semantics, guards on empty names.
@@ -223,13 +223,14 @@ The same flow decomposes into the four places tests live
   when the `CHETAH_CONNECTION_STRING` environment variable is set (the same
   variable `BasicExample` uses), creates/drops only a dedicated
   `chetah_test_users` table, seeds two rows, and asserts the mapped records.
-- **Typed pipeline** (milestone 002 + Stage 2) — `Chetah.CodeGen.Tests`: schema
-  parsing/validation, generated-consumer behavior (property-name resolution,
-  `MapAt` values), `TypedSelectRoundTripTests` over a dedicated `test_widgets`
-  table, plus `Stage2QueryTests` (offline compile boundaries: snapshots,
-  null-lift semantics, membership/`IN`/`LIKE` handling, joins, grouping and
-  rejection surfaces) and `Stage2LiveTests` (five explicit-skipped live facts
-  against a disposable `chetah_stage2_<guid>` schema).
+- **Typed pipeline** (milestone 002 + Stage 2) — `Chetah.Core.Tests` parses and
+  type-maps the schema, `Chetah.Cli.Tests` drives the generator, and
+  `Chetah.Postgres.Tests` covers generated-consumer behavior (property-name
+  resolution, `MapAt` values) and `TypedSelectRoundTripTests` over a dedicated
+  `test_widgets` table, plus `Stage2QueryTests` (offline compile boundaries:
+  snapshots, null-lift semantics, membership/`IN`/`LIKE` handling, joins,
+  grouping and rejection surfaces) and `Stage2LiveTests` (five explicit-skipped
+  live facts against a disposable `chetah_stage2_<guid>` schema).
 
 ## Running the generator
 

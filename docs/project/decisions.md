@@ -84,7 +84,7 @@ basic-SELECT milestone only.
   directly.
 - `examples`, `tests`, and generated files live beside their schema:
   `examples/BasicExample/{chetah-schema.json,Generated/}`;
-  `tests/Chetah.CodeGen.Tests/{schema.json,Generated/}`.
+  `tests/Chetah.Postgres.Tests/{schema.json,Generated/}`.
 - Revisit trigger: if hand-maintained alternatives or richer type needs appear
   (timestamptz, arrays), expect the type map and possibly the format to grow.
 
@@ -912,8 +912,11 @@ deleted. Migration commands live under `chetah migrate`.
 - One project owns generation and migration front ends, which removes the
   three-way copy of validation (generator CLI, TUI, CLI) and the `InternalsVisibleTo`
   entries that existed for the two deleted executables.
-- Test project names (`tests/Chetah.CodeGen.Tests`, `tests/Chetah.Db.Tests`) are
-  unchanged in this step; retargeting references was enough and a rename follows.
+- Tests follow the four shipped projects: `tests/Chetah.Core.Tests` (schema model,
+  provider-neutral journal/diff), `tests/Chetah.Postgres.Tests` (PostgreSQL dialects,
+  migrations and typed queries, owning `schema.json`/`Generated/`),
+  `tests/Chetah.Sqlite.Tests` and `tests/Chetah.Cli.Tests` (command line and
+  generator interface). `Chetah.CodeGen.Tests` and `Chetah.Db.Tests` are gone.
 - Revisit trigger: a provider needing its own CLI options, or a second consumer of
   the generator that cannot go through `chetah`, would split `Generation/` back out.
 

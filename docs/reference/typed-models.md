@@ -385,7 +385,9 @@ var users = await db.QueryAsync(UsersTable.Table.SelectAll(), UsersTable.Map);
 
 ## Tests
 
-`tests/Chetah.CodeGen.Tests`:
+`tests/Chetah.Core.Tests` (parser and type map), `tests/Chetah.Cli.Tests`
+(generator CLI) and `tests/Chetah.Postgres.Tests` (generated bindings and typed
+queries):
 
 - **Schema parsing/validation** — valid parse, defaults, unsupported types,
   duplicate/invalid names, empty tables/columns.

@@ -1,7 +1,8 @@
 using Chetah.CodeGen;
 using Npgsql;
+using Chetah.Db;
 
-namespace Chetah.Db.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>Regression tests for the schema→catalog→diff planning path. Every test asserts the
 /// behaviour PostgreSQL requires, not the behaviour the planner currently produces.</summary>

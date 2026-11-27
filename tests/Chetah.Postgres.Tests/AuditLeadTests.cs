@@ -2,7 +2,7 @@ using Chetah;
 using Chetah.Postgres;
 using Npgsql;
 
-namespace Chetah.CodeGen.Tests;
+namespace Chetah.Postgres.Tests;
 
 /// <summary>Lead-reviewer regression tests from the 2026-11-11 correctness audit.</summary>
 public class AuditLeadTests
