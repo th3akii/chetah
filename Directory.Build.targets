@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- Providers use Core's internals (InternalsVisibleTo), so a provider package works only with the
+       Core it was built with: pin the dependency to [Version] instead of NuGet's default >= Version. -->
+  <Target Name="PinChetahProjectReferenceVersions" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ChetahPinnedReference Include="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(_ProjectReferencesWithVersions.ProjectVersion)]" />
+      <_ProjectReferencesWithVersions Remove="@(_ProjectReferencesWithVersions)" />
+      <_ProjectReferencesWithVersions Include="@(_ChetahPinnedReference)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

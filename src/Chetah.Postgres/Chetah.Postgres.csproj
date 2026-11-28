@@ -17,6 +17,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PackageId>Chetah.Postgres</PackageId>
+    <Description>PostgreSQL provider for Chetah, a schema-first .NET ORM: typed query builders, generated models and transactions over Npgsql. Brings in Chetah.Core.</Description>
   </PropertyGroup>
 
 </Project>

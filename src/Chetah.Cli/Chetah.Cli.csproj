@@ -10,8 +10,8 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>chetah</ToolCommandName>
     <PackageId>Chetah.Cli</PackageId>
-    <!-- Pre-1.0: the command surface, chetah.json format and JSON envelope may still change. -->
-    <Version>0.1.0</Version>
+    <Description>The chetah .NET tool: schema migrations (diff, apply, repair), typed C# model generation and an interactive TUI for Chetah projects on PostgreSQL or SQLite. Both providers are bundled.</Description>
+    <PackageTags>$(PackageTags);dotnet-tool;cli</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

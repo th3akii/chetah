@@ -1,0 +1,12 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- The libraries carry their XML docs so IntelliSense shows the existing summaries. Not every
+       public member or parameter is documented yet, hence CS1591 and CS1573. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Chetah.Cli'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+
+</Project>

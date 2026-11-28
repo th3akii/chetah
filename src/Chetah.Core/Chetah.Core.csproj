@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PackageId>Chetah.Core</PackageId>
+    <Description>Chetah core: the provider-independent query builders, SQL compiler, schema model and parser, and runtime shared by the Chetah.Postgres and Chetah.Sqlite providers. Install a provider package instead; it brings this one in.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,0 +1,34 @@
+<Project>
+
+  <!-- Package metadata shared by every Chetah package. Projects that must not ship set
+       IsPackable=false (tests, examples). -->
+  <PropertyGroup>
+    <!-- The one version of every Chetah package: bump it here for a release. Pre-1.0: the API,
+         the chetah.json format and the CLI's JSON envelope may still change. -->
+    <Version>0.1.0</Version>
+    <Authors>th3akii</Authors>
+    <Product>Chetah</Product>
+    <PackageProjectUrl>https://github.com/th3akii/chetah</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/th3akii/chetah.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>orm;sql;postgresql;sqlite;migrations;query-builder;schema-first;codegen</PackageTags>
+    <!-- No license is declared yet: the repository has no LICENSE file. Add
+         PackageLicenseExpression (or PackageLicenseFile) here before publishing. -->
+
+    <!-- SourceLink ships with the .NET SDK; these make the symbols point at the GitHub sources. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

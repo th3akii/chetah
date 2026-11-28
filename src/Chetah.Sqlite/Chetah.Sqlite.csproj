@@ -17,6 +17,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PackageId>Chetah.Sqlite</PackageId>
+    <Description>SQLite provider for Chetah, a schema-first .NET ORM: typed query builders, generated models and transactions over Microsoft.Data.Sqlite. Brings in Chetah.Core.</Description>
   </PropertyGroup>
 
 </Project>
