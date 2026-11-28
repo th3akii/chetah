@@ -282,6 +282,8 @@ public class AuditCodeGenTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        // A reused MSBuild node outlives the build and holds the redirected output open.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
 

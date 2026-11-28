@@ -132,6 +132,8 @@ public class UpdateTypeSafetyTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        // A reused MSBuild node outlives the build and holds the redirected output open.
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         start.ArgumentList.Add("build");
         start.ArgumentList.Add(Path.Combine(project, "Consumer.csproj"));
         start.ArgumentList.Add("--nologo");
