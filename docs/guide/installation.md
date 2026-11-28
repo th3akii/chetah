@@ -88,6 +88,9 @@ chetah init --provider sqlite              # chetah/chetah.json, chetah/schema.j
 echo 'CHETAH_CONNECTION_STRING="Data Source=app.db"' > .env   # keep .env out of git
 ```
 
+In a terminal, a bare `chetah init` asks for the provider and the connection string and offers
+to run the `dotnet add package` step for you; the commands above are its scriptable equivalent.
+
 Edit `chetah/schema.json` (see [`writing-a-schema.md`](writing-a-schema.md)), then:
 
 ```sh

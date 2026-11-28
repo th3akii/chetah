@@ -198,7 +198,8 @@ internal static class CliApp
             var provider = new Option<string>("--provider")
             {
                 Description = "Database provider the starter schema targets: 'postgres' or 'sqlite'. "
-                    + "Default: keep an existing project's provider, else postgres.",
+                    + "Default: keep an existing project's provider, else postgres. Without it, in a terminal, "
+                    + "init asks for the provider, the connection string and whether to add the provider's NuGet package.",
                 HelpName = "postgres|sqlite",
             };
             var force = new Option<bool>("--force") { Description = "Overwrite an existing chetah.json." };
@@ -212,7 +213,7 @@ internal static class CliApp
                 dir, schema, migrations, connectionEnv, outDir, @namespace, layout, provider, force,
             };
 
-            SetAction(command, (parse, console, _) =>
+            SetAction(command, async (parse, console, cancellationToken) =>
             {
                 var config = new ChetahConfig();
                 config.Schema = parse.GetValue(schema) ?? config.Schema;
@@ -222,6 +223,13 @@ internal static class CliApp
                 config.Generate.Namespace = parse.GetValue(@namespace) ?? config.Generate.Namespace;
                 config.Generate.Layout = parse.GetValue(layout) ?? config.Generate.Layout;
 
+                // An explicit provider, --json, --no-input or no terminal means a script: never prompt.
+                if (console is not null && parse.GetValue(provider) is null && CanPrompt(parse))
+                {
+                    var asked = await InitWizard.RunAsync(console, parse.GetValue(dir)!, config, parse.GetValue(force), cancellationToken);
+                    return Outcome.Ok(new { configPath = asked.ConfigPath, created = asked.Created });
+                }
+
                 var result = ChetahProject.Init(parse.GetValue(dir)!, config, parse.GetValue(force), parse.GetValue(provider));
                 if (console is not null)
                 {
@@ -229,7 +237,7 @@ internal static class CliApp
                         output.WriteLine($"Created {path}");
                 }
 
-                return Task.FromResult(Outcome.Ok(new { configPath = result.ConfigPath, created = result.Created }));
+                return Outcome.Ok(new { configPath = result.ConfigPath, created = result.Created });
             });
             return command;
         }

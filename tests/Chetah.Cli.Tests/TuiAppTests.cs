@@ -56,6 +56,7 @@ public sealed class TuiAppTests
         Select(console, 4);
         foreach (var _ in ChetahProject.Keys)
             console.Input.PushKey(ConsoleKey.Enter);
+        console.Input.PushKey(ConsoleKey.Enter); // past the package hint (no .csproj here)
         // Menu with chetah.json: ..., Configure, Exit.
         Select(console, 5);
 
@@ -67,6 +68,31 @@ public sealed class TuiAppTests
         Assert.Equal("Chetah.Generated", project.Get("generate.namespace"));
         Assert.True(File.Exists(project.SchemaPath()));
         Assert.True(File.Exists(System.IO.Path.Combine(folder, ChetahProject.SchemaSchemaFileName)));
+    }
+
+    [Fact]
+    public async Task Initialize_offers_the_provider_package_and_declining_leaves_the_project_file_alone()
+    {
+        using var directory = new TempCurrentDirectory();
+        var csproj = System.IO.Path.Combine(directory.Path, "App.csproj");
+        const string content = """<Project Sdk="Microsoft.NET.Sdk"></Project>""";
+        File.WriteAllText(csproj, content);
+        var console = new TestConsole().Interactive();
+
+        Select(console, 4); // Initialize
+        console.Input.PushTextWithEnter("sqlite"); // provider, the first key
+        foreach (var _ in ChetahProject.Keys.Skip(1))
+            console.Input.PushKey(ConsoleKey.Enter);
+        console.Input.PushTextWithEnter("n"); // do not add the package
+        console.Input.PushKey(ConsoleKey.Enter); // back to the menu
+        Select(console, 5); // Exit
+
+        var exit = await TuiApp.RunAsync(console, CancellationToken.None);
+
+        Assert.Equal(ExitCodes.Ok, exit);
+        Assert.Equal(content, File.ReadAllText(csproj));
+        Assert.Contains("Chetah.Sqlite", console.Output, StringComparison.Ordinal);
+        Assert.Contains("dotnet add", console.Output, StringComparison.Ordinal);
     }
 
     [Fact]

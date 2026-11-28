@@ -33,7 +33,7 @@ are in [`installation.md`](../guide/installation.md).
 
 | Command | What it does | Touches the database |
 |---|---|---|
-| `chetah init` | Creates `chetah/chetah.json`, `chetah/schema.json`, and the two bundled JSON Schemas; refreshes the schemas on later runs | no |
+| `chetah init` | Creates `chetah/chetah.json`, `chetah/schema.json`, and the two bundled JSON Schemas; refreshes the schemas on later runs. In a terminal without `--provider` it asks instead (see below) | no |
 | `chetah config list` | Shows every setting | no |
 | `chetah config get <key>` | Prints one setting | no |
 | `chetah config set <key> <value>` | Validates and saves one setting (creates `chetah.json` if needed) | no |
@@ -95,6 +95,27 @@ Discovery, in order:
 2. `chetah/chetah.json` in the current directory or the nearest parent;
 3. `../chetah.json` in the current directory, for projects created before the
    folder layout.
+
+### Interactive `init`
+
+`chetah init` without `--provider`, on a terminal (stdin and stdout not redirected,
+`CI` unset, no `--json`/`--no-input`), asks:
+
+1. the provider, `postgres` or `sqlite` (default `postgres`); when `chetah.json`
+   exists it first asks whether to overwrite it (default no) and, if kept, uses
+   the file's provider without asking;
+2. a connection string, appended to `.env` at the project root as
+   `<connectionEnv>=<value>`; skipped when empty or when `.env` already defines
+   the variable (masked for PostgreSQL);
+3. whether to add the provider's package (`Chetah.Postgres` or `Chetah.Sqlite`,
+   same version as the tool) with `dotnet add <project> package`. Offered only
+   when the init directory holds exactly one `*.csproj`; with none or several,
+   or when declined, it prints the command to run. A failed `dotnet add` exits 1
+   after the project files were written.
+
+With `--provider`, or anywhere prompts are impossible, `init` never asks and
+behaves as described above. The TUI's "Initialize project" ends with the same
+package step.
 
 ## Configuration: `chetah/chetah.json`
 

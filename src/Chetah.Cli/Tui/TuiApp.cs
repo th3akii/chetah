@@ -100,7 +100,9 @@ internal static class TuiApp
                                 // file on disk is the truth.
                                 project = ChetahProject.Load();
                             }
-                            continue;
+                            if (choice == Configure)
+                                continue;
+                            break;
                     }
                 }
                 catch (ChetahException exception)
@@ -395,6 +397,7 @@ internal static class TuiApp
 
             foreach (var path in ChetahProject.Init(Environment.CurrentDirectory, project.Config, force: false).Created)
                 console.MarkupLineInterpolated($"[green]Created {path}[/]");
+            await InitWizard.OfferPackageAsync(console, Environment.CurrentDirectory, project.Config.Provider, cancellationToken);
             return;
         }
 
