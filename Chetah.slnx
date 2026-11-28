@@ -10,6 +10,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Chetah.Core.Tests/Chetah.Core.Tests.csproj" />
+    <Project Path="tests/Chetah.Packaging.Tests/Chetah.Packaging.Tests.csproj" />
     <Project Path="tests/Chetah.Postgres.Tests/Chetah.Postgres.Tests.csproj" />
     <Project Path="tests/Chetah.Sqlite.Tests/Chetah.Sqlite.Tests.csproj" />
     <Project Path="tests/Chetah.Cli.Tests/Chetah.Cli.Tests.csproj" />
