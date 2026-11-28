@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 using Npgsql;
 using Chetah.Db;
 

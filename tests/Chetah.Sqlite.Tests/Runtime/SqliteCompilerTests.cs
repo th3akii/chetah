@@ -1,4 +1,4 @@
-using Chetah.CodeGen.Tests;
+using Chetah.Tests.Generated;
 using Chetah.Sqlite;
 
 namespace Chetah.Sqlite.Tests.Runtime;

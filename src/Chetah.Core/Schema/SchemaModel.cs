@@ -1,4 +1,4 @@
-namespace Chetah.CodeGen;
+namespace Chetah.Schemas;
 
 /// <summary>The CLR type a PostgreSQL column type maps to and how the reader reads it.</summary>
 /// <param name="Name">C# type rendered for a NOT NULL column.</param>

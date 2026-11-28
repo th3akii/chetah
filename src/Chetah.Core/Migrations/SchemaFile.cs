@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 
 namespace Chetah.Db;
 

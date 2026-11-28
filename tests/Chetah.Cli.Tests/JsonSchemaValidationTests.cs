@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using Json.Schema;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 
 namespace Chetah.Cli.Tests;
 

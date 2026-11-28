@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
-namespace Chetah.CodeGen;
+namespace Chetah.Schemas;
 
 /// <summary>Parses and validates the JSON schema file. Structural problems (wrong shape, unknown
 /// property, malformed value) fail on the first one, because later checks are meaningless without a

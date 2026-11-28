@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 
 namespace Chetah.Db;
 

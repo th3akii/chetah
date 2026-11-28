@@ -1,7 +1,8 @@
 using Chetah;
-using Chetah.CodeGen;
+using Chetah.Cli.Generation;
+using Chetah.Schemas;
 using Chetah.Postgres;
-using Chetah.CodeGen.Tests;
+using Chetah.Tests.Generated;
 
 namespace Chetah.Postgres.Tests;
 
@@ -29,7 +30,7 @@ public class GeneratedSourceTests
     public void CheckedInGeneratedFilesMatchFreshRender()
     {
         var schema = SchemaParser.Parse(TestSchemaJson).Schema!;
-        var fresh = GeneratedSource.RenderFiles(schema, "Chetah.CodeGen.Tests", GeneratedLayout.Split);
+        var fresh = GeneratedSource.RenderFiles(schema, "Chetah.Tests.Generated", GeneratedLayout.Split);
 
         foreach (var file in fresh)
         {

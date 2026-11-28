@@ -1,5 +1,6 @@
 using System.Diagnostics;
-using Chetah.CodeGen;
+using Chetah.Cli.Generation;
+using Chetah.Schemas;
 
 namespace Chetah.Cli.Tests;
 

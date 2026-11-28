@@ -5,7 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Chetah.Cli.Interactive;
 using Chetah.Cli.Services;
-using Chetah.CodeGen;
+using Chetah.Cli.Generation;
 using Spectre.Console;
 
 namespace Chetah.Cli.Commands;

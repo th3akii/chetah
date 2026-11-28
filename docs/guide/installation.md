@@ -10,7 +10,7 @@ Chetah ships as four NuGet packages with one shared version. Requires the .NET 1
 |---|---|---|---|
 | `Chetah.Postgres` | library | `PostgresDb`, the PostgreSQL compiler and provider | `Chetah.Core` (same version), `Npgsql` |
 | `Chetah.Sqlite` | library | `SqliteDb`, the SQLite compiler and provider | `Chetah.Core` (same version), `Microsoft.Data.Sqlite` |
-| `Chetah.Core` | library | query builders, SQL compiler base, schema model and `SchemaParser`, runtime | — |
+| `Chetah.Core` | library | query builders, SQL compiler base, schema model and `SchemaParser` (`Chetah.Schemas`), runtime | — |
 | `Chetah.Cli` | .NET tool `chetah` | migrations, generator, TUI; both providers bundled | — |
 
 ## Install a provider

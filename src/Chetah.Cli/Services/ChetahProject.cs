@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Chetah.CodeGen;
+using Chetah.Cli.Generation;
 
 namespace Chetah.Cli.Services;
 

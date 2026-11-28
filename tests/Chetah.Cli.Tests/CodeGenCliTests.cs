@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Chetah.Cli.Commands;
-using Chetah.CodeGen;
+using Chetah.Cli.Generation;
 
 namespace Chetah.Cli.Tests;
 

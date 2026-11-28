@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json.Serialization;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 using Npgsql;
 
 namespace Chetah.Db;

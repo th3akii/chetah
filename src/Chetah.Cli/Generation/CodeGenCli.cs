@@ -1,4 +1,6 @@
-namespace Chetah.CodeGen;
+using Chetah.Schemas;
+
+namespace Chetah.Cli.Generation;
 
 /// <summary>Result of <see cref="CodeGenCli.GenerateAsync"/>: <see cref="Result"/> on success,
 /// otherwise <see cref="Error"/> with exit code 1 or 2.</summary>

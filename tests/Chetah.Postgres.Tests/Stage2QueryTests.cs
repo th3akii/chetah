@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 using Chetah.Postgres;
-using Chetah.CodeGen.Tests;
+using Chetah.Tests.Generated;
 
 namespace Chetah.Postgres.Tests;
 

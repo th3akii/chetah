@@ -1,5 +1,5 @@
 using System.Text;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 using Chetah.Db;
 
 namespace Chetah.Cli.Services;

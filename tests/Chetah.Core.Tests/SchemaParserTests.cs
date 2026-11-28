@@ -1,4 +1,4 @@
-using Chetah.CodeGen;
+using Chetah.Schemas;
 
 namespace Chetah.Core.Tests;
 

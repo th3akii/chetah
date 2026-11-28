@@ -106,7 +106,7 @@ public sealed class ConsumerTests(PackageFeed feed)
         Assert.Contains($"\"Chetah.Core/{feed.Version}\"", assets);
 
         File.WriteAllText(Path.Combine(directory, "Program.cs"), $$"""
-            using Chetah.CodeGen;
+            using Chetah.Schemas;
             using Chetah.Generated;
             using {{package}};
 

@@ -1,5 +1,4 @@
 using System.Data.Common;
-using Chetah.CodeGen;
 using Npgsql;
 
 namespace Chetah.Db;

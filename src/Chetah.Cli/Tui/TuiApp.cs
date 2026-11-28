@@ -1,7 +1,7 @@
 using System.Data.Common;
 using Chetah.Cli.Interactive;
 using Chetah.Cli.Services;
-using Chetah.CodeGen;
+using Chetah.Cli.Generation;
 using Chetah.Db;
 using Spectre.Console;
 

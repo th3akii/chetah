@@ -1,6 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 
 namespace Chetah.Db;
 

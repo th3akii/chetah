@@ -117,7 +117,7 @@ public sealed class SqliteMigrationRecoveryTests : IDisposable
 
     private async Task<RunResult> RepairAsync()
     {
-        var parsed = Chetah.CodeGen.SchemaParser.Parse(File.ReadAllText(_workspace.SchemaPath));
+        var parsed = Chetah.Schemas.SchemaParser.Parse(File.ReadAllText(_workspace.SchemaPath));
         var output = new StringWriter();
         var report = new Chetah.Db.MigrationReport();
         var runner = new Chetah.Db.MigrationRunner(

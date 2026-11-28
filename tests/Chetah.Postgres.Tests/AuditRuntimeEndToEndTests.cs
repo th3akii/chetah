@@ -1,5 +1,6 @@
 using Chetah;
-using Chetah.CodeGen;
+using Chetah.Cli.Generation;
+using Chetah.Schemas;
 using Chetah.Postgres;
 using Npgsql;
 

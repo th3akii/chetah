@@ -1,4 +1,4 @@
-using Chetah.CodeGen;
+using Chetah.Schemas;
 using Chetah.Db;
 using System.Text.Json;
 using System.Text.Json.Nodes;

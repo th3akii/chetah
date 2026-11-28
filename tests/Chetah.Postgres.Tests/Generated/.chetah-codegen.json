@@ -1,7 +1,7 @@
 {
   "version": 1,
   "layout": "split",
-  "namespace": "Chetah.CodeGen.Tests",
+  "namespace": "Chetah.Tests.Generated",
   "files": [
     "Chetah.Schema.g.cs",
     "Enums/UserStatus.g.cs",

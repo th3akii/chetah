@@ -1,4 +1,4 @@
-using Chetah.CodeGen;
+using Chetah.Schemas;
 using Chetah.Db;
 
 namespace Chetah.Postgres.Tests;

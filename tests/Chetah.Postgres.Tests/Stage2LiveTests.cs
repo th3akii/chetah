@@ -1,7 +1,7 @@
 using Chetah;
 using Chetah.Postgres;
 using Npgsql;
-using Chetah.CodeGen.Tests;
+using Chetah.Tests.Generated;
 
 namespace Chetah.Postgres.Tests;
 

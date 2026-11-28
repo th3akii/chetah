@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Chetah.CodeGen;
+using Chetah.Schemas;
 using Chetah.Db;
 using Json.Schema;
 
