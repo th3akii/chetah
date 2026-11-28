@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/th3akii/chetah/main/icons/chetah-logo-128.png" alt="Chetah logo" width="96" align="right">
+
 # Chetah
 
 A schema-first .NET ORM for PostgreSQL and SQLite. One JSON file declares the tables; the

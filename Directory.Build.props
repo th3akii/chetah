@@ -13,8 +13,9 @@
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>orm;sql;postgresql;sqlite;migrations;query-builder;schema-first;codegen</PackageTags>
-    <!-- No license is declared yet: the repository has no LICENSE file. Add
-         PackageLicenseExpression (or PackageLicenseFile) here before publishing. -->
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <!-- 128×128 is NuGet's recommended icon size; icons/ also keeps the SVG and other sizes. -->
+    <PackageIcon>chetah-logo-128.png</PackageIcon>
 
     <!-- SourceLink ships with the .NET SDK; these make the symbols point at the GitHub sources. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
@@ -29,6 +30,8 @@
 
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)icons/chetah-logo-128.png" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 
 </Project>
