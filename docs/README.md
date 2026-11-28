@@ -19,6 +19,7 @@ docs/
 
 | I want to… | Read |
 |---|---|
+| install the packages and the `chetah` tool, use Chetah from my own project, fix "You must install .NET" on macOS | [guide/installation.md](guide/installation.md) |
 | start from zero on PostgreSQL (install, init, migrate, generate, query, transactions) | [guide/postgresql.md](guide/postgresql.md) |
 | start from zero on SQLite, or move between the two (file / in-memory databases, storage, differences) | [guide/sqlite.md](guide/sqlite.md) |
 | write or change `chetah/schema.json` | [guide/writing-a-schema.md](guide/writing-a-schema.md) |

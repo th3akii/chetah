@@ -49,6 +49,7 @@ var adults = await db.Select<User>()
 
 ## Documentation
 
+- [Installing the packages and the tool](docs/guide/installation.md) — Core resolution, local tools, macOS/Homebrew, a project from zero
 - [Getting started on PostgreSQL](docs/guide/postgresql.md) · [on SQLite](docs/guide/sqlite.md)
 - [The `chetah` CLI and TUI](docs/reference/cli.md) — commands, `chetah.json`, exit codes, CI
 - [Writing a schema](docs/guide/writing-a-schema.md)

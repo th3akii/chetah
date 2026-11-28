@@ -15,12 +15,12 @@ schema; the provider maps what has an exact SQLite equivalent and refuses the re
 ## Install
 
 ```sh
-dotnet add package Chetah.Core
-dotnet add package Chetah.Sqlite
+dotnet add package Chetah.Sqlite       # brings in Chetah.Core, pinned to the same version
 dotnet tool install --global Chetah.Cli
 ```
 
-Pre-1.0: pin the versions you tested. SQLite 3.35+ is required for `RETURNING`;
+Pre-1.0: pin the versions you tested. `Chetah.Core` arrives as a dependency; see
+[`installation.md`](installation.md) for the tool on macOS/Homebrew and local feeds. SQLite 3.35+ is required for `RETURNING`;
 Microsoft.Data.Sqlite bundles a newer engine.
 
 ## Create the project folder

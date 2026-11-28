@@ -14,13 +14,13 @@ against PostgreSQL through Npgsql. Validation baseline: PostgreSQL 16, .NET 10.
 ## Install
 
 ```sh
-dotnet add package Chetah.Core
-dotnet add package Chetah.Postgres
+dotnet add package Chetah.Postgres     # brings in Chetah.Core, pinned to the same version
 dotnet tool install --global Chetah.Cli
 ```
 
-The packages are pre-1.0: pin the versions you tested. The tool is `chetah`; see
-[`cli.md`](../reference/cli.md) for `dotnet run` and local-feed installs.
+The packages are pre-1.0: pin the versions you tested. `Chetah.Core` arrives as a dependency; do
+not add it yourself. The tool is `chetah`; [`installation.md`](installation.md) covers local tool
+manifests, macOS/Homebrew setup and packages built from source.
 
 ## Create the project folder
 

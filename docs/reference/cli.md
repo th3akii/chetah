@@ -18,13 +18,16 @@
 ## Running it
 
 ```sh
-dotnet run --project src/Chetah.Cli -- <command> [options]
-
-# or as a .NET tool
-dotnet pack src/Chetah.Cli -o ./nupkg
-dotnet tool install --global --add-source ./nupkg Chetah.Cli --version 0.1.0
+dotnet tool install --global Chetah.Cli    # once per machine; or a local tool manifest
 chetah --help
+
+# inside this repository, without installing
+dotnet run --project src/Chetah.Cli -- <command> [options]
 ```
+
+The tool bundles both providers and does not load anything from the project it runs in. Installing
+it from a local feed, per-repository tool manifests and the macOS/Homebrew `DOTNET_ROOT` setting
+are in [`installation.md`](../guide/installation.md).
 
 ## Commands
 
